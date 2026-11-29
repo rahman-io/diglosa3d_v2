@@ -1270,6 +1270,8 @@ export const RadarMinimap: React.FC<RadarMinimapProps> = React.memo(({
     ctx.fillStyle =
       radar.worldMode === 'dungeon'
         ? '#0b1220'
+        : radar.worldMode === 'school'
+        ? '#231a12'
         : radar.worldMode === 'ocean'
         ? '#042f4b'
         : '#0f1e2e';
@@ -1291,6 +1293,14 @@ export const RadarMinimap: React.FC<RadarMinimapProps> = React.memo(({
             centerZ: Math.max(-38, Math.min(22, radar.heroZ)),
             halfW: 18,
             halfH: 18,
+          }
+        : radar.worldMode === 'school'
+        ? {
+            worldMode: 'school',
+            centerX: Math.max(-4, Math.min(4, radar.heroX)),
+            centerZ: Math.max(-4, Math.min(4, radar.heroZ)),
+            halfW: 11,
+            halfH: 11,
           }
         : {
             worldMode: radar.worldMode,
@@ -1678,6 +1688,8 @@ export const Kingdom3DMap: React.FC<Kingdom3DMapProps> = ({
       ctx.fillStyle =
         worldMode === 'dungeon'
           ? '#090e1a'
+          : worldMode === 'school'
+          ? '#231a12'
           : worldMode === 'academy'
           ? '#17153b'
           : worldMode === 'ocean'
@@ -1690,6 +1702,8 @@ export const Kingdom3DMap: React.FC<Kingdom3DMapProps> = ({
           ? { worldMode: 'overworld', centerX: -4, centerZ: -20, halfW: 410, halfH: 256 }
           : worldMode === 'ocean'
           ? { worldMode: 'ocean', centerX: 0, centerZ: -12, halfW: 60.8, halfH: 38 }
+          : worldMode === 'school'
+          ? { worldMode: 'school', centerX: 0, centerZ: 0, halfW: 16, halfH: 10 }
           : { worldMode, centerX: 0, centerZ: 0, halfW: 36.8, halfH: 23 };
       const bounds = snap ? snap.bounds : fallbackBounds;
 
@@ -1925,6 +1939,8 @@ export const Kingdom3DMap: React.FC<Kingdom3DMapProps> = ({
       const zoneTitle =
         worldMode === 'dungeon'
           ? `GUA ${dungeonName || 'WILAYAH'}`
+          : worldMode === 'school'
+          ? 'KELAS SEKOLAH DESA 3D'
           : worldMode === 'academy'
           ? 'ISTANA IELTS 3D'
           : worldMode === 'ocean'
@@ -2108,6 +2124,30 @@ export const Kingdom3DMap: React.FC<Kingdom3DMapProps> = ({
             </div>
             <span className="text-[10px] font-extrabold text-cyan-300">
               Peta 3D Nyata Bawah Laut · Karang Dangkal → Terumbu Senja → Palung Abyssal
+            </span>
+          </>
+        ) : activeMode === 'school' ? (
+          <>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="inline-flex items-center gap-1">
+                <SpotLegendIcon kind="chest" className="h-4 w-4" />
+                <span>Meja Belajar</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <SpotLegendIcon kind="npc" className="h-4 w-4" />
+                <span>Ibu Guru Ratna</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <SpotLegendIcon kind="door" className="h-4 w-4" />
+                <span>Rak Buku</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <SpotLegendIcon kind="exit" className="h-4 w-4" />
+                <span>Pintu Keluar</span>
+              </span>
+            </div>
+            <span className="text-[10px] font-extrabold text-emerald-300">
+              Peta 3D Nyata Ruang Kelas Sekolah Desa Sapaan
             </span>
           </>
         ) : (

@@ -8,6 +8,8 @@ export type ZoneId =
 
 export type WorldLocationMode = 'overworld' | 'dungeon' | 'academy' | 'ocean' | 'school';
 
+export type DesaSchoolTab = 'sheets' | 'typing' | 'handwriting' | 'study' | 'practice';
+
 export type MonsterType =
   | 'forest_slime'
   | 'poison_beetle'
@@ -410,7 +412,7 @@ export interface DungeonZoneState {
 }
 
 export interface AreaMonsterStats {
-  context: 'overworld_day' | 'overworld_night' | 'dungeon' | 'academy' | 'ocean';
+  context: 'overworld_day' | 'overworld_night' | 'dungeon' | 'academy' | 'ocean' | 'school';
   areaName: string;
   defeated: number;
   remaining: number;

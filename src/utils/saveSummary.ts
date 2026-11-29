@@ -67,11 +67,13 @@ export function readSavedGameSummary(currentAccountUid?: string | null): SavedGa
     const zoneName =
       worldMode === 'dungeon' && zoneId && ZONE_INFO[zoneId]
         ? `Gua ${ZONE_INFO[zoneId].name}`
-        : worldMode === 'ocean'
-          ? 'Dunia Bawah Laut'
-          : worldMode === 'academy'
-            ? 'Istana IELTS'
-            : 'Nusantara Kata';
+        : worldMode === 'school'
+          ? 'Sekolah Desa Sapaan'
+          : worldMode === 'ocean'
+            ? 'Dunia Bawah Laut'
+            : worldMode === 'academy'
+              ? 'Istana IELTS'
+              : 'Nusantara Kata';
     const rawRibbons = Array.isArray(data.ribbons) ? data.ribbons : [];
     const crowns = integrity.verifiedUnlock
       ? rawRibbons.length

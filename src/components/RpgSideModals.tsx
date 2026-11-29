@@ -137,6 +137,8 @@ export const RpgSideModals: React.FC<RpgSideModalsProps> = ({
     const mapHeading =
       hud.worldMode === 'dungeon' && hud.dungeonState
         ? `Peta Gua ${hud.dungeonState.zoneName}`
+        : hud.worldMode === 'school'
+        ? 'Peta Ruang Kelas Sekolah Desa 3D'
         : hud.worldMode === 'academy'
         ? 'Peta Istana IELTS 3D'
         : hud.worldMode === 'ocean'
@@ -145,6 +147,8 @@ export const RpgSideModals: React.FC<RpgSideModalsProps> = ({
     const mapSubtitle =
       hud.worldMode === 'dungeon' && hud.dungeonState
         ? `Peta 3D Nyata Gua · Pintu ${hud.dungeonState.doorsCleared.length}/5`
+        : hud.worldMode === 'school'
+        ? 'Peta 3D Nyata Ruang Kelas Sekolah Desa Sapaan'
         : hud.worldMode === 'academy'
         ? 'Peta 3D Nyata Aula Ujian Kerajaan'
         : hud.worldMode === 'ocean'

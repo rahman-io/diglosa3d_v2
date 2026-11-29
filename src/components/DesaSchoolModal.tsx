@@ -1,11 +1,16 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
   Film,
   GraduationCap,
   HelpCircle,
+  Keyboard,
   Lightbulb,
+  PenTool,
   RotateCcw,
   Sparkles,
   Trophy,
@@ -27,13 +32,17 @@ import {
   VOCAB_IMAGE_BY_ID,
 } from '../data/duolingoChallenges';
 import { getWordsForZone, VOCAB_BY_ID } from '../data/vocabCatalog';
-import { VocabEntry, WordProgress } from '../types/game';
+import { DesaSchoolTab, VocabEntry, WordProgress } from '../types/game';
 import { DuolingoChallengeView } from './DuolingoChallengeView';
+import { HandwritingNotebookSheet } from './school/HandwritingNotebookSheet';
+import { PickableReadingSheets } from './school/PickableReadingSheets';
+import { TypingWorksheetSheet } from './school/TypingWorksheetSheet';
 import { RpgBoardPanel, RpgPillButton } from './RpgUiKit';
 import { getDevicePerfProfile } from '../utils/devicePerf';
 
 interface DesaSchoolModalProps {
   open: boolean;
+  initialTab?: DesaSchoolTab;
   playerName: string;
   wordProgress: Record<string, WordProgress>;
   onRecordWord: (
@@ -46,7 +55,7 @@ interface DesaSchoolModalProps {
   onClose: () => void;
 }
 
-type SchoolTab = 'study' | 'practice';
+type SchoolTab = DesaSchoolTab;
 
 const CHALLENGE_MODE_LABEL: Record<DuolingoChallengeType, string> = {
   picture_choice: 'Pilih Gambar',
@@ -63,6 +72,7 @@ function findTopicGuide(catId: number): DesaTopicGuide {
 
 export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
   open,
+  initialTab = 'sheets',
   playerName,
   wordProgress,
   onRecordWord,
@@ -70,10 +80,11 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
   onClose,
 }) => {
   const desaWords = useMemo(() => getWordsForZone('desa_sapaan'), []);
-  const [activeTab, setActiveTab] = useState<SchoolTab>('study');
+  const [activeTab, setActiveTab] = useState<SchoolTab>(initialTab);
   const [selectedCatId, setSelectedCatId] = useState<number | 'all'>('all');
   const [onlyUnmastered, setOnlyUnmastered] = useState(false);
   const [selectedWordId, setSelectedWordId] = useState<string>(() => desaWords[0]?.id ?? 'v_0_hello');
+  const sessionCompletedRef = useRef<Set<string>>(new Set());
 
   // Practice deck state
   const [deck, setDeck] = useState<DuolingoChallenge[]>([]);
@@ -103,10 +114,12 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
       }
       return;
     }
+    sessionCompletedRef.current.clear();
+    setActiveTab(initialTab);
     return () => {
       soundEngine.stopSpeech();
     };
-  }, [open, practiceFinished]);
+  }, [open, initialTab, practiceFinished]);
 
   const filteredWords = useMemo(() => {
     return desaWords.filter((w) => {
@@ -203,6 +216,31 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (open && activeTab === 'practice' && deck.length === 0) {
+      buildPracticeDeck(selectedCatId, onlyUnmastered);
+    }
+  }, [open, activeTab]);
+
+  const recordOncePerMode = (modeKey: string, vocabId: string) => {
+    const key = `${modeKey}:${vocabId}`;
+    if (sessionCompletedRef.current.has(key)) return;
+    sessionCompletedRef.current.add(key);
+    onRecordWord(vocabId, true, false, false);
+  };
+
+  const stepActiveWord = (delta: number) => {
+    const list = filteredWords.length > 0 ? filteredWords : desaWords;
+    if (list.length === 0) return;
+    const idx = list.findIndex((w) => w.id === activeWord?.id);
+    const nextIdx = (Math.max(0, idx) + delta + list.length) % list.length;
+    const next = list[nextIdx];
+    if (next) {
+      setSelectedWordId(next.id);
+      soundEngine.playPick();
+    }
+  };
+
   const currentChallenge = deck[deckIdx] ?? null;
   const matchReviewIds =
     currentChallenge?.type === 'match_pairs'
@@ -289,12 +327,36 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 <RpgPillButton
+                  variant={activeTab === 'sheets' ? 'green' : 'cream'}
+                  size="sm"
+                  onClick={() => handleSwitchTab('sheets')}
+                >
+                  <FileText className="h-3.5 w-3.5 shrink-0" />
+                  <span>Buku &amp; Kertas</span>
+                </RpgPillButton>
+                <RpgPillButton
+                  variant={activeTab === 'typing' ? 'gold' : 'cream'}
+                  size="sm"
+                  onClick={() => handleSwitchTab('typing')}
+                >
+                  <Keyboard className="h-3.5 w-3.5 shrink-0" />
+                  <span>Lembar Ketik</span>
+                </RpgPillButton>
+                <RpgPillButton
+                  variant={activeTab === 'handwriting' ? 'gold' : 'cream'}
+                  size="sm"
+                  onClick={() => handleSwitchTab('handwriting')}
+                >
+                  <PenTool className="h-3.5 w-3.5 shrink-0" />
+                  <span>Tulis Tangan</span>
+                </RpgPillButton>
+                <RpgPillButton
                   variant={activeTab === 'study' ? 'green' : 'cream'}
                   size="sm"
                   onClick={() => handleSwitchTab('study')}
                 >
                   <BookOpen className="h-3.5 w-3.5 shrink-0" />
-                  <span>Materi & Penjelasan Guru</span>
+                  <span>Rak Buku</span>
                 </RpgPillButton>
                 <RpgPillButton
                   variant={activeTab === 'practice' ? 'gold' : 'cream'}
@@ -302,7 +364,7 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
                   onClick={() => handleSwitchTab('practice')}
                 >
                   <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                  <span>Tantangan 6 Mode + Penjelasan</span>
+                  <span>Ujian 6 Mode</span>
                 </RpgPillButton>
               </div>
 
@@ -364,7 +426,108 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
 
           {/* Body */}
           <div className="mt-2.5 flex-1 overflow-y-auto overscroll-contain pr-0.5">
-            {activeTab === 'study' ? (
+            {activeTab === 'sheets' ? (
+              <PickableReadingSheets
+                words={filteredWords.length > 0 ? filteredWords : desaWords}
+                activeWordId={activeWord?.id ?? desaWords[0]?.id ?? 'v_0_hello'}
+                wordProgress={wordProgress}
+                onSelectWord={(vocabId) => setSelectedWordId(vocabId)}
+                onMarkRead={(vocabId) => recordOncePerMode('read', vocabId)}
+              />
+            ) : activeTab === 'typing' && activeWord ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/30 bg-slate-900/80 px-3 py-2 text-xs">
+                  <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+                    {(filteredWords.length > 0 ? filteredWords : desaWords).slice(0, 12).map((w) => (
+                      <button
+                        key={w.id}
+                        type="button"
+                        onClick={() => setSelectedWordId(w.id)}
+                        className={`shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                          activeWord.id === w.id
+                            ? 'border-amber-300 bg-amber-500/25 text-amber-100'
+                            : 'border-white/15 bg-slate-950/70 text-slate-300 hover:bg-slate-800'
+                        }`}
+                      >
+                        {w.meaningId}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => stepActiveWord(-1)}
+                      aria-label="Kata Sebelumnya"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 bg-slate-800 text-slate-100 hover:bg-slate-700"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => stepActiveWord(1)}
+                      aria-label="Kata Berikutnya"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 bg-slate-800 text-slate-100 hover:bg-slate-700"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+                <TypingWorksheetSheet
+                  vocab={activeWord}
+                  explanation={activeExplanation}
+                  imageUrl={activeWordImage}
+                  isMastered={(wordProgress[activeWord.id]?.b ?? 0) >= 3}
+                  onPass={(vocabId) => recordOncePerMode('typing', vocabId)}
+                  onNextWord={() => stepActiveWord(1)}
+                />
+              </div>
+            ) : activeTab === 'handwriting' && activeWord ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/30 bg-slate-900/80 px-3 py-2 text-xs">
+                  <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+                    {(filteredWords.length > 0 ? filteredWords : desaWords).slice(0, 12).map((w) => (
+                      <button
+                        key={w.id}
+                        type="button"
+                        onClick={() => setSelectedWordId(w.id)}
+                        className={`shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                          activeWord.id === w.id
+                            ? 'border-amber-300 bg-amber-500/25 text-amber-100'
+                            : 'border-white/15 bg-slate-950/70 text-slate-300 hover:bg-slate-800'
+                        }`}
+                      >
+                        {w.word}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => stepActiveWord(-1)}
+                      aria-label="Kata Sebelumnya"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 bg-slate-800 text-slate-100 hover:bg-slate-700"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => stepActiveWord(1)}
+                      aria-label="Kata Berikutnya"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 bg-slate-800 text-slate-100 hover:bg-slate-700"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+                <HandwritingNotebookSheet
+                  vocab={activeWord}
+                  explanation={activeExplanation}
+                  isMastered={(wordProgress[activeWord.id]?.b ?? 0) >= 3}
+                  onPass={(vocabId) => recordOncePerMode('handwriting', vocabId)}
+                  onNextWord={() => stepActiveWord(1)}
+                />
+              </div>
+            ) : activeTab === 'study' ? (
               <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
                 {/* Word list */}
                 <div className="space-y-2 lg:col-span-5">

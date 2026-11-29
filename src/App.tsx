@@ -174,6 +174,7 @@ import {
   BattleContext,
   CaveSealContext,
   CharacterPresetId,
+  DesaSchoolTab,
   DifficultyMode,
   LeaderboardRecord,
   LearningSessionContext,
@@ -353,6 +354,7 @@ function DiglosaRpgApp() {
   const [activeCaveSeal, setActiveCaveSeal] = useState<CaveSealContext | null>(null);
   const [craftingOpen, setCraftingOpen] = useState(false);
   const [desaSchoolOpen, setDesaSchoolOpen] = useState(false);
+  const [desaSchoolInitialTab, setDesaSchoolInitialTab] = useState<DesaSchoolTab>('sheets');
   const [paywallModal, setPaywallModal] = useState<{
     reason: IslandPaywallReason;
     targetZoneId?: ZoneId | null;
@@ -890,8 +892,9 @@ function DiglosaRpgApp() {
               setSideTab(null);
               setPaywallModal({ reason, targetZoneId });
             },
-            onOpenDesaSchool: () => {
+            onOpenDesaSchool: (initialTab) => {
               setSideTab(null);
+              setDesaSchoolInitialTab(initialTab ?? 'sheets');
               setDesaSchoolOpen(true);
             },
             onMultiplayerPacket: (pkt, targetUid) => {
@@ -3107,6 +3110,7 @@ function DiglosaRpgApp() {
               onTogglePointerLock={() => engineRef.current?.togglePointerLock()}
               onJump={() => engineRef.current?.jumpHero()}
               onOpenCrafting={() => engineRef.current?.openCraftingTable()}
+              onOpenDesaSchoolTab={(tab) => engineRef.current?.openDesaSchool(tab)}
               onVirtualMove={(vx, vz) => engineRef.current?.setVirtualMove(vx, vz)}
               onExitDungeon={() => engineRef.current?.exitDungeon()}
               onEnterOcean={() => engineRef.current?.toggleDiveOcean()}
@@ -3261,6 +3265,7 @@ function DiglosaRpgApp() {
         {desaSchoolOpen && (
           <DesaSchoolModal
             open={desaSchoolOpen}
+            initialTab={desaSchoolInitialTab}
             playerName={playerName}
             wordProgress={hud.wordProgress}
             onRecordWord={(vocabId, correct, noLevel, deferSync) =>

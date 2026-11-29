@@ -315,7 +315,10 @@ export class P2pMeshTransport {
       const prevFallback = this.fallbackStates.get(st.uid);
       const prevP2p = this.remoteStates.get(st.uid);
       const worldMode =
-        st.worldMode === 'dungeon' || st.worldMode === 'academy' || st.worldMode === 'ocean'
+        st.worldMode === 'dungeon' ||
+        st.worldMode === 'academy' ||
+        st.worldMode === 'ocean' ||
+        st.worldMode === 'school'
           ? st.worldMode
           : 'overworld';
       this.fallbackStates.set(st.uid, {
@@ -1195,7 +1198,10 @@ export class P2pMeshTransport {
               ? (parsed.ch as CharacterPresetId)
               : fallbackChar;
           const worldMode =
-            parsed.w === 'dungeon' || parsed.w === 'academy' || parsed.w === 'ocean'
+            parsed.w === 'dungeon' ||
+            parsed.w === 'academy' ||
+            parsed.w === 'ocean' ||
+            parsed.w === 'school'
               ? parsed.w
               : 'overworld';
           const safeHp =

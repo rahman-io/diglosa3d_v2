@@ -107,6 +107,7 @@ import {
   RpgQuestState,
   SeaBiotaId,
   SpawnPreference,
+  DesaSchoolTab,
   StoryDialogState,
   SwimStyleId,
   SwimStylePreference,
@@ -259,6 +260,10 @@ import {
   updateDoorRigVisual,
 } from './rpgModels';
 import { isInCrystalRiverChannel } from './desaCaveWorld';
+import {
+  createDesaSchoolInteriorEnvironment,
+  DesaSchoolInteriorRig,
+} from './desaSchoolInterior';
 import {
   DesaCaveLivingWorldState,
   initDesaCaveLivingWorld,
@@ -720,7 +725,7 @@ export interface RpgEngineCallbacks {
     reason: 'post_refugee' | 'locked_zone' | 'locked_bridge',
     targetZoneId?: ZoneId,
   ) => void;
-  onOpenDesaSchool?: () => void;
+  onOpenDesaSchool?: (initialTab?: DesaSchoolTab) => void;
   onMultiplayerPacket?: (pkt: P2pReliableMessage, targetUid?: string) => void;
 }
 
@@ -1063,6 +1068,7 @@ export class RpgWorldEngine {
   private mapHiddenDungeon: THREE.Object3D[] = [];
   private mapHiddenAcademy: THREE.Object3D[] = [];
   private mapHiddenOcean: THREE.Object3D[] = [];
+  private mapHiddenSchool: THREE.Object3D[] = [];
 
   // Input & Raycasting
   private heldKeys = new Set<string>();
@@ -1092,6 +1098,7 @@ export class RpgWorldEngine {
   private dungeonClickables: THREE.Object3D[] = [];
   private academyClickables: THREE.Object3D[] = [];
   private oceanClickables: THREE.Object3D[] = [];
+  private schoolClickables: THREE.Object3D[] = [];
 
   // World containers & entities
   private worldMode: WorldLocationMode = 'overworld';
@@ -1112,6 +1119,7 @@ export class RpgWorldEngine {
   private dungeonRig: DungeonArenaRig | null = null;
   private academyRig: AcademyHallRig | null = null;
   private oceanRig: OceanWorldRig | null = null;
+  private schoolInteriorRig: DesaSchoolInteriorRig | null = null;
   private dungeonAnimatables: THREE.Object3D[] = [];
   private dungeonExitPos = new THREE.Vector3(0, 0, 17);
   private dungeonState: DungeonZoneState | null = null;
@@ -1733,8 +1741,11 @@ export class RpgWorldEngine {
   private remoteKillLedger = new Set<string>();
   private remoteHealCooldownByPeer = new Map<string, number>();
   private schoolTeacherRig: DiverseNpcRigResult | null = null;
+  private schoolTeacherInsideRig: DiverseNpcRigResult | null = null;
   private schoolTeacherAlertMesh: THREE.Mesh | null = null;
   private schoolTeacherOutside = false;
+  private nearSchoolDesk = false;
+  private nearSchoolBookshelf = false;
   private schoolSiegeCleared = false;
   private schoolSiegeSparkCooldown = 0;
   private schoolDoorRattleTimer = 0;
@@ -3636,22 +3647,26 @@ export class RpgWorldEngine {
       );
     }
     this.schoolGuideActive = false;
-    this.saveProgress();
-    this.openDesaSchool();
+    this.enterDesaSchoolInterior(false);
   }
 
   public replayVillageSchoolCutscene(): void {
+    if (this.worldMode === 'school') {
+      this.clearSubScenes();
+      this.worldMode = 'overworld';
+      this.overworldGroup.visible = true;
+    }
     if (this.worldMode !== 'overworld') return;
     this.startVillageSchoolCutscene('solo', true);
   }
 
-  public openDesaSchool(): void {
+  public openDesaSchool(initialTab: DesaSchoolTab = 'sheets'): void {
     this.phase = 'learning';
     this.heldKeys.clear();
     this.tapMoveTarget = null;
     this.applyCameraVisibilityAndControls();
     soundEngine.playPick();
-    this.callbacks.onOpenDesaSchool?.();
+    this.callbacks.onOpenDesaSchool?.(initialTab);
     this.pushHud(true);
   }
 
@@ -5406,7 +5421,8 @@ export class RpgWorldEngine {
     this.controls.enabled = isOrbitPlaying;
     if (isOrbitPlaying) {
       this.controls.minDistance = 2.2;
-      this.controls.maxDistance = this.worldMode === 'dungeon' ? 36 : 128;
+      this.controls.maxDistance =
+        this.worldMode === 'school' ? 12 : this.worldMode === 'dungeon' ? 36 : 128;
       this.controls.maxPolarAngle = Math.PI * 0.48;
       this.controls.minPolarAngle = 0.22;
       this.controls.enablePan = false;
@@ -5684,6 +5700,16 @@ export class RpgWorldEngine {
       if (hits.length > 0) {
         safeDist = Math.min(safeDist, Math.max(1.2, hits[0].distance - 0.52));
       }
+    } else if (this.worldMode === 'school' && this.schoolInteriorRig) {
+      _v1.set(originX, originY, originZ);
+      _v2.set(dirX, dirY, dirZ).normalize();
+      this.camRaycaster.near = 0.15;
+      this.camRaycaster.far = safeDist + 0.55;
+      this.camRaycaster.set(_v1, _v2);
+      const hits = this.camRaycaster.intersectObjects(this.schoolInteriorRig.cameraOccluders, true);
+      if (hits.length > 0) {
+        safeDist = Math.min(safeDist, Math.max(1.15, hits[0].distance - 0.45));
+      }
     } else if (this.worldMode === 'overworld') {
       // Keep camera cleanly under Gerbang Kota 14m x 12m tunnel ceiling (y=24m) when inside the tunnel bore
       if (
@@ -5786,7 +5812,7 @@ export class RpgWorldEngine {
       }
       return minFloor;
     }
-    if (this.worldMode === 'academy') {
+    if (this.worldMode === 'academy' || this.worldMode === 'school') {
       return 0.78;
     }
     const isDeepSwim = this.isSwimming && this.heroPos.y < -1.55;
@@ -5885,7 +5911,11 @@ export class RpgWorldEngine {
     const sinP = Math.sin(this.cameraPitch);
     const targetY = this.heroPos.y + 1.92;
     const baseDist =
-      this.worldMode === 'dungeon' ? Math.min(this.thirdPersonDist, 6.2) : this.thirdPersonDist;
+      this.worldMode === 'school'
+        ? Math.min(this.thirdPersonDist, 4.6)
+        : this.worldMode === 'dungeon'
+        ? Math.min(this.thirdPersonDist, 6.2)
+        : this.thirdPersonDist;
     const dirX = sinY * cosP;
     const dirY = sinP;
     const dirZ = cosY * cosP;
@@ -5996,6 +6026,24 @@ export class RpgWorldEngine {
         this.setPhase('paused');
       } else if (!silent) {
         this.showBanner(`Selamat datang kembali, ${this.getPlayerDisplayName()}! Lanjutkan di Istana IELTS!`, 3.6);
+        soundEngine.playWin();
+      }
+      this.pushHud(true);
+      return;
+    }
+
+    if (this.restoredWorldMode === 'school') {
+      this.enterDesaSchoolInterior(true);
+      if (targetPhase === 'gameover') {
+        this.hp = 0;
+        this.setPhase('gameover');
+      } else if (targetPhase === 'paused') {
+        this.setPhase('paused');
+      } else if (!silent) {
+        this.showBanner(
+          `🏫 Selamat datang kembali di Sekolah Desa Sapaan, ${this.getPlayerDisplayName()}!`,
+          3.6,
+        );
         soundEngine.playWin();
       }
       this.pushHud(true);
@@ -6421,6 +6469,8 @@ export class RpgWorldEngine {
     const zoneName =
       this.worldMode === 'academy'
         ? 'Istana IELTS'
+        : this.worldMode === 'school'
+        ? 'Sekolah Desa Sapaan'
         : this.worldMode === 'ocean'
         ? getOceanZoneInfo(this.heroPos.z, this.heroPos.y).label
         : ZONE_INFO[zoneId]?.name || 'Kepulauan';
@@ -7306,6 +7356,8 @@ export class RpgWorldEngine {
     const zoneName =
       this.worldMode === 'academy'
         ? 'Istana IELTS'
+        : this.worldMode === 'school'
+        ? 'Sekolah Desa Sapaan'
         : this.worldMode === 'ocean'
         ? getOceanZoneInfo(this.heroPos.z, this.heroPos.y).label
         : ZONE_INFO[zoneId]?.name || 'Kepulauan';
@@ -13314,6 +13366,10 @@ export class RpgWorldEngine {
   }
 
   public handleDesaSchoolClosed(): void {
+    if (this.worldMode === 'school') {
+      this.setPhase('playing');
+      return;
+    }
     const amb = this.villageAmbushState;
     if (amb && amb.active && amb.stage === 'awaiting_school_finish') {
       const survivors = amb.npcs.filter((n) => n.role === 'survivor' && n.alive);
@@ -13915,6 +13971,23 @@ export class RpgWorldEngine {
       this.rimLight.intensity = 0.45;
       if (!this.preferLiteShader) this.scene.environmentIntensity = 0.85;
       this.playerCaveLight.intensity = 0;
+    } else if (mode === 'school') {
+      (this.scene.background as THREE.Color).setHex(0xdbeafe);
+      if (this.scene.fog instanceof THREE.FogExp2) {
+        this.scene.fog.color.setHex(0xdbeafe);
+        this.scene.fog.density = 0.004;
+      }
+      this.hemiLight.color.setHex(0xfffbeb);
+      this.hemiLight.groundColor.setHex(0x92400e);
+      this.hemiLight.intensity = 1.05 + liteBoost;
+      this.sunLight.target.position.set(0, 0, 0);
+      this.sunLight.target.updateMatrixWorld();
+      this.sunLight.color.setHex(0xfff7ed);
+      this.sunLight.position.set(18, 42, 22);
+      this.sunLight.intensity = 1.35;
+      this.rimLight.intensity = 0.45;
+      if (!this.preferLiteShader) this.scene.environmentIntensity = 0.85;
+      this.playerCaveLight.intensity = 0;
     } else if (mode === 'ocean') {
       (this.scene.background as THREE.Color).setHex(0x0c4a6e);
       if (this.scene.fog instanceof THREE.FogExp2) {
@@ -13966,6 +14039,19 @@ export class RpgWorldEngine {
       });
       this.oceanRig = null;
       this.mapHiddenOcean = [];
+    }
+    if (this.schoolInteriorRig) {
+      this.scene.remove(this.schoolInteriorRig.group);
+      this.schoolInteriorRig.disposables.forEach((d) => d.dispose());
+      this.schoolInteriorRig.group.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) obj.geometry.dispose();
+      });
+      this.schoolInteriorRig = null;
+      this.schoolTeacherInsideRig = null;
+      this.mapHiddenSchool = [];
+      this.schoolClickables = [];
+      this.nearSchoolDesk = false;
+      this.nearSchoolBookshelf = false;
     }
     this.activeJumpTrick = null;
     this.jumpTrickElapsed = 0;
@@ -15100,8 +15186,81 @@ export class RpgWorldEngine {
     this.pushHud(true);
   }
 
+  public enterDesaSchoolInterior(resumeSavedPos = false): void {
+    if (this.worldMode === 'overworld' && !resumeSavedPos) {
+      this.savedOverworldHeroPos.copy(this.heroPos);
+    }
+    this.clearSubScenes();
+    this.overworldGroup.visible = false;
+    this.worldMode = 'school';
+    this.phase = 'playing';
+    this.isSwimming = false;
+    this.heldKeys.clear();
+
+    const rig = createDesaSchoolInteriorEnvironment(this.palette);
+    this.schoolInteriorRig = rig;
+    this.dungeonAnimatables = rig.animatables;
+    this.dungeonExitPos.copy(rig.exitPadPos);
+    this.schoolClickables = [...rig.clickables];
+
+    const teacherInside = buildDiverseNpcRig('school_teacher', this.palette, true);
+    teacherInside.root.position.copy(rig.teacherPos);
+    teacherInside.root.rotation.y = Math.atan2(
+      rig.deskPos.x - rig.teacherPos.x,
+      rig.deskPos.z - rig.teacherPos.z,
+    );
+    teacherInside.root.traverse((o) => {
+      o.userData.schoolTeacherInside = true;
+    });
+    rig.group.add(teacherInside.root);
+    this.schoolClickables.push(teacherInside.root);
+    this.schoolTeacherInsideRig = teacherInside;
+
+    this.scene.add(rig.group);
+    this.mapHiddenSchool = this.collectMapHidden(rig.group);
+    this.applyAtmosphere('school');
+
+    if (resumeSavedPos && this.restoredHeroPos) {
+      this.heroPos.set(
+        THREE.MathUtils.clamp(this.restoredHeroPos.x, -5.8, 5.8),
+        Math.max(0, this.restoredHeroPos.y),
+        THREE.MathUtils.clamp(this.restoredHeroPos.z, -5.8, 5.8),
+      );
+      this.heroYaw = this.restoredHeroPos.yaw;
+    } else {
+      this.heroPos.set(0, 0, 4.4);
+      this.heroYaw = Math.PI;
+    }
+    this.heroVel.set(0, 0, 0);
+    this.heroVelY = 0;
+    this.heroOnGround = true;
+    this.hero.root.position.copy(this.heroPos);
+    this.hero.body.rotation.y = this.heroYaw;
+
+    this.nearbyNpcId = null;
+    this.nearSchoolDesk = false;
+    this.nearSchoolBookshelf = false;
+    this.nearDungeonExit = false;
+    if (this.cameraMode === 'orbit') this.cameraMode = 'third_back';
+
+    this.refreshWeaponVisual();
+    this.applyCameraVisibilityAndControls();
+    this.snapCameraBehindHero();
+
+    soundEngine.playDoor();
+    if (!resumeSavedPos) {
+      this.showBanner(
+        '🏫 Selamat datang di Kelas Sekolah Desa Sapaan! Dekati & klik mejamu untuk membaca kertas bacaan, mengetik, atau menulis tangan!',
+        4.8,
+      );
+    }
+    this.saveProgress();
+    this.pushHud(true);
+  }
+
   public exitDungeon(): void {
     if (this.worldMode === 'overworld') return;
+    const exitedFromSchool = this.worldMode === 'school';
     const exitedZoneId = this.worldMode === 'dungeon' ? this.dungeonState?.zoneId : undefined;
     this.clearSubScenes();
     this.worldMode = 'overworld';
@@ -15278,6 +15437,18 @@ export class RpgWorldEngine {
         this.showBanner(`Kembali ke ${ZONE_INFO[exitedZoneId].name}`, 2.4);
       }
       this.syncReunitedCaptivesAndGates();
+    } else if (exitedFromSchool) {
+      this.syncReunitedCaptivesAndGates();
+      if (
+        this.villageAmbushState?.active &&
+        this.villageAmbushState.stage === 'awaiting_school_finish'
+      ) {
+        this.handleDesaSchoolClosed();
+        this.saveProgress();
+        this.pushHud(true);
+        return;
+      }
+      this.showBanner('🏡 Kembali ke halaman Sekolah Desa Sapaan.', 2.6);
     } else {
       this.syncReunitedCaptivesAndGates();
       this.showBanner('Kembali ke Kepulauan Nusantara Kata', 2.4);
@@ -20655,6 +20826,19 @@ export class RpgWorldEngine {
       return;
     }
 
+    if (this.worldMode === 'school') {
+      if (this.nearSchoolDesk) {
+        this.openDesaSchool('sheets');
+      } else if (this.nearSchoolBookshelf) {
+        this.openDesaSchool('study');
+      } else if (this.nearbyNpcId === 'npc_guru_desa') {
+        this.openDesaSchool('practice');
+      } else if (this.nearDungeonExit) {
+        this.exitDungeon();
+      }
+      return;
+    }
+
     if (this.worldMode === 'academy' && this.nearbyNpcId) {
       const npc = ACADEMY_NPCS.find((n) => n.id === this.nearbyNpcId);
       if (npc?.academySkill === 'exit') {
@@ -23427,6 +23611,8 @@ export class RpgWorldEngine {
         ? this.dungeonClickables
         : this.worldMode === 'academy'
         ? this.academyClickables
+        : this.worldMode === 'school'
+        ? this.schoolClickables
         : this.worldMode === 'ocean'
         ? this.oceanClickables
         : this.overworldClickables;
@@ -23459,6 +23645,10 @@ export class RpgWorldEngine {
           !cur.userData.caveFreeCaptive &&
           !cur.userData.prisonKey &&
           !cur.userData.hiddenPrison &&
+          !cur.userData.schoolDesk &&
+          !cur.userData.schoolBookshelf &&
+          !cur.userData.schoolExit &&
+          !cur.userData.schoolTeacherInside &&
           cur.userData.doorIndex === undefined
         ) {
           cur = cur.parent;
@@ -23471,6 +23661,57 @@ export class RpgWorldEngine {
         break;
       }
       if (obj) {
+        if (this.worldMode === 'school' && this.schoolInteriorRig) {
+          if (obj.userData.schoolDesk) {
+            const distDesk = Math.hypot(
+              this.heroPos.x - this.schoolInteriorRig.deskPos.x,
+              this.heroPos.z - this.schoolInteriorRig.deskPos.z,
+            );
+            if (distDesk < 4.8) {
+              this.openDesaSchool('sheets');
+            } else {
+              this.showBanner('📖 Dekati Meja Belajarku terlebih dahulu untuk mengambil buku & kertas!', 2.2);
+            }
+            return;
+          }
+          if (obj.userData.schoolBookshelf) {
+            const distLeft = Math.hypot(
+              this.heroPos.x - this.schoolInteriorRig.bookshelfPos.x,
+              this.heroPos.z - this.schoolInteriorRig.bookshelfPos.z,
+            );
+            const distRight = Math.hypot(this.heroPos.x - 6.1, this.heroPos.z - -2.5);
+            if (Math.min(distLeft, distRight) < 4.8) {
+              this.openDesaSchool('study');
+            } else {
+              this.showBanner('📚 Dekati Rak Buku Sekolah untuk membuka catatan & hafalan!', 2.2);
+            }
+            return;
+          }
+          if (obj.userData.schoolTeacherInside) {
+            const distTeacher = Math.hypot(
+              this.heroPos.x - this.schoolInteriorRig.teacherPos.x,
+              this.heroPos.z - this.schoolInteriorRig.teacherPos.z,
+            );
+            if (distTeacher < 4.8) {
+              this.openDesaSchool('practice');
+            } else {
+              this.showBanner('👩‍🏫 Dekati Ibu Guru Ratna di depan kelas untuk bertanya atau ujian!', 2.2);
+            }
+            return;
+          }
+          if (obj.userData.schoolExit) {
+            const distExit = Math.hypot(
+              this.heroPos.x - this.dungeonExitPos.x,
+              this.heroPos.z - this.dungeonExitPos.z,
+            );
+            if (distExit < 4.2) {
+              this.exitDungeon();
+            } else {
+              this.showBanner('🚪 Berjalan ke pintu selatan untuk keluar ke halaman sekolah!', 2.2);
+            }
+            return;
+          }
+        }
         if (obj.userData.driveableCar && this.worldMode === 'overworld') {
           this.enterOrExitCar(obj.userData.vehicleId as string | undefined);
           return;
@@ -24394,6 +24635,8 @@ export class RpgWorldEngine {
         ? this.dungeonRig?.cameraOccluders
         : this.worldMode === 'academy'
         ? this.academyRig?.cameraOccluders
+        : this.worldMode === 'school'
+        ? this.schoolInteriorRig?.cameraOccluders
         : undefined;
     const dx = tx - camX;
     const dy = ty - camY;
@@ -33104,6 +33347,32 @@ export class RpgWorldEngine {
 
     if (this.sunburnFxTimer > 0.14) this.sunburnFxTimer = 0;
 
+    if (this.worldMode === 'school' && this.schoolTeacherInsideRig && this.schoolInteriorRig) {
+      const rigIn = this.schoolTeacherInsideRig;
+      const tp = this.schoolInteriorRig.teacherPos;
+      const tBlink = computeBlinkScale(this.elapsed, 1.15);
+      rigIn.leftEye.scale.y = tBlink;
+      rigIn.rightEye.scale.y = tBlink;
+      const breathe = 1 + Math.sin(this.elapsed * 2.1) * 0.024;
+      rigIn.bodyPivot.scale.set(
+        rigIn.baseScaleXZ,
+        rigIn.baseScaleY * breathe,
+        rigIn.baseScaleXZ,
+      );
+      const distHero = Math.hypot(this.heroPos.x - tp.x, this.heroPos.z - tp.z);
+      if (distHero < 5.5 && this.phase === 'playing') {
+        rigIn.root.rotation.y = Math.atan2(this.heroPos.x - tp.x, this.heroPos.z - tp.z);
+        rigIn.rightArm.rotation.x =
+          rigIn.baseRightArmX - (0.28 + Math.sin(this.elapsed * 3.4) * 0.14);
+      } else {
+        rigIn.root.rotation.y = Math.atan2(
+          this.schoolInteriorRig.deskPos.x - tp.x,
+          this.schoolInteriorRig.deskPos.z - tp.z,
+        );
+        rigIn.rightArm.rotation.x = rigIn.baseRightArmX;
+      }
+    }
+
     if (this.worldMode !== 'overworld') return;
 
     this.areaMists.forEach((mist, zId) => {
@@ -34633,7 +34902,12 @@ export class RpgWorldEngine {
       this.heroOnIce = false;
       this.isSwimming = false;
       this.swimLeapTimer = 0;
-      const roomBound = this.worldMode === 'academy' ? 23.0 : this.getDungeonHalfBound();
+      const roomBound =
+        this.worldMode === 'school'
+          ? 6.35
+          : this.worldMode === 'academy'
+          ? 23.0
+          : this.getDungeonHalfBound();
       this.heroPos.x = THREE.MathUtils.clamp(this.heroPos.x, -roomBound, roomBound);
       this.heroPos.z = THREE.MathUtils.clamp(this.heroPos.z, -roomBound, roomBound);
       if (this.worldMode === 'dungeon' && this.dungeonRig) {
@@ -34773,6 +35047,34 @@ export class RpgWorldEngine {
             this.heroPos.x += (dx / d) * (0.98 - d);
             this.heroPos.z += (dz / d) * (0.98 - d);
           }
+        }
+      } else if (this.worldMode === 'school' && this.schoolInteriorRig) {
+        const heroRadSc = 0.56;
+        for (const col of this.schoolInteriorRig.colliders) {
+          if (this.heroPos.y >= col.maxY - 0.15) continue;
+          const cx = THREE.MathUtils.clamp(this.heroPos.x, col.x - col.halfW, col.x + col.halfW);
+          const cz = THREE.MathUtils.clamp(this.heroPos.z, col.z - col.halfD, col.z + col.halfD);
+          const dx = this.heroPos.x - cx;
+          const dz = this.heroPos.z - cz;
+          const dSq = dx * dx + dz * dz;
+          if (dSq < heroRadSc * heroRadSc) {
+            if (dSq > 0.0001) {
+              const d = Math.sqrt(dSq);
+              this.heroPos.x += (dx / d) * (heroRadSc - d);
+              this.heroPos.z += (dz / d) * (heroRadSc - d);
+            } else {
+              this.heroPos.z = col.z + col.halfD + heroRadSc;
+            }
+          }
+        }
+        const tp = this.schoolInteriorRig.teacherPos;
+        const dxT = this.heroPos.x - tp.x;
+        const dzT = this.heroPos.z - tp.z;
+        const dSqT = dxT * dxT + dzT * dzT;
+        if (dSqT < 0.95 * 0.95 && dSqT > 0.0001) {
+          const dT = Math.sqrt(dSqT);
+          this.heroPos.x += (dxT / dT) * (0.95 - dT);
+          this.heroPos.z += (dzT / dT) * (0.95 - dT);
         }
       }
       const supportY = this.getDungeonSupportHeight(this.heroPos.x, this.heroPos.z, prevHeroY);
@@ -36025,6 +36327,8 @@ export class RpgWorldEngine {
         ? Math.max(this.thirdPersonDist + 6.4, 13.5)
         : isInCarView
         ? Math.max(this.thirdPersonDist + 3.2, 9.6)
+        : this.worldMode === 'school'
+        ? Math.min(this.thirdPersonDist, 4.6)
         : this.worldMode === 'dungeon'
         ? Math.min(this.thirdPersonDist, 6.2)
         : this.thirdPersonDist;
@@ -36592,8 +36896,40 @@ export class RpgWorldEngine {
         }
       }
       this.nearbyNpcId = bestNpc;
+      this.nearSchoolDesk = false;
+      this.nearSchoolBookshelf = false;
+    } else if (this.worldMode === 'school' && this.schoolInteriorRig) {
+      this.nearbyOverworldZoneDoor = null;
+      this.nearCaveRibbon = false;
+      this.nearbyDoorIndex = null;
+      this.nearbyDungeonGuardian = false;
+      this.nearPrisonKey = false;
+      this.nearHiddenPrison = false;
+      this.nearPrisonCellId = null;
+      this.nearPrisonCellLabel = null;
+      this.nearPortal = false;
+      this.nearCraftingTable = false;
+
+      const rig = this.schoolInteriorRig;
+      this.nearDungeonExit =
+        Math.hypot(this.heroPos.x - this.dungeonExitPos.x, this.heroPos.z - this.dungeonExitPos.z) < 2.2;
+      const distDesk = Math.hypot(this.heroPos.x - rig.deskPos.x, this.heroPos.z - rig.deskPos.z);
+      this.nearSchoolDesk = distDesk < 2.65;
+      const distShelfLeft = Math.hypot(
+        this.heroPos.x - rig.bookshelfPos.x,
+        this.heroPos.z - rig.bookshelfPos.z,
+      );
+      const distShelfRight = Math.hypot(this.heroPos.x - 6.1, this.heroPos.z - -2.5);
+      this.nearSchoolBookshelf = Math.min(distShelfLeft, distShelfRight) < 2.8;
+      const distTeacher = Math.hypot(
+        this.heroPos.x - rig.teacherPos.x,
+        this.heroPos.z - rig.teacherPos.z,
+      );
+      this.nearbyNpcId = distTeacher < 2.85 ? 'npc_guru_desa' : null;
     } else if (this.worldMode === 'ocean' && this.oceanRig) {
       this.nearbyNpcId = null;
+      this.nearSchoolDesk = false;
+      this.nearSchoolBookshelf = false;
       this.nearbyOverworldZoneDoor = null;
       this.nearCaveRibbon = false;
       this.nearbyDoorIndex = null;
@@ -36611,6 +36947,8 @@ export class RpgWorldEngine {
         ) < 5.2 ||
         (this.heroPos.y > -1.75 && this.heroPos.z > 24);
     } else {
+      this.nearSchoolDesk = false;
+      this.nearSchoolBookshelf = false;
       this.nearbyOverworldZoneDoor = null;
       this.nearCaveRibbon = false;
       this.nearCraftingTable = false;
@@ -39948,6 +40286,68 @@ export class RpgWorldEngine {
       return labels;
     }
 
+    if (this.worldMode === 'school' && this.schoolInteriorRig) {
+      const rig = this.schoolInteriorRig;
+      const deskPt = projectPoint(rig.deskPos.x, 2.05, rig.deskPos.z);
+      if (deskPt) {
+        labels.push({
+          id: 'school_desk',
+          x: deskPt.x,
+          y: deskPt.y,
+          title: '📖 Meja Belajarku (Buku & Kertas)',
+          subtext: this.nearSchoolDesk
+            ? 'Tekan E atau klik untuk Membaca, Mengetik, & Menulis Tangan'
+            : 'Dekati meja untuk belajar',
+          kind: 'pickup',
+        });
+      }
+      const shelfL = projectPoint(rig.bookshelfPos.x, 2.85, rig.bookshelfPos.z);
+      if (shelfL) {
+        labels.push({
+          id: 'school_shelf_l',
+          x: shelfL.x,
+          y: shelfL.y,
+          title: '📚 Rak Buku Kosakata',
+          kind: 'zone',
+        });
+      }
+      const shelfR = projectPoint(6.1, 2.85, -2.5);
+      if (shelfR) {
+        labels.push({
+          id: 'school_shelf_r',
+          x: shelfR.x,
+          y: shelfR.y,
+          title: '📚 Rak Buku Sekolah',
+          kind: 'zone',
+        });
+      }
+      const teacherPt = projectPoint(rig.teacherPos.x, 2.85, rig.teacherPos.z);
+      if (teacherPt) {
+        labels.push({
+          id: 'school_teacher_in',
+          x: teacherPt.x,
+          y: teacherPt.y,
+          title: '👩‍🏫 Ibu Guru Ratna',
+          subtext:
+            this.nearbyNpcId === 'npc_guru_desa'
+              ? 'Tekan E atau klik untuk Latihan & Ujian Kelas'
+              : 'Guru Bahasa Inggris Desa Sapaan',
+          kind: 'zone',
+        });
+      }
+      const exitPt = projectPoint(this.dungeonExitPos.x, 2.6, this.dungeonExitPos.z + 0.6);
+      if (exitPt) {
+        labels.push({
+          id: 'school_exit',
+          x: exitPt.x,
+          y: exitPt.y,
+          title: '🚪 Pintu Keluar ke Desa Sapaan',
+          kind: 'door',
+        });
+      }
+      return labels;
+    }
+
     if (this.starterPickupMesh.visible && this.phase === 'playing') {
       const sw = OVERWORLD_ANCHORS.starterWeapon;
       const sp = projectPoint(sw.x, getArchipelagoGroundY(sw.x, sw.z) + 3.2, sw.z);
@@ -41666,6 +42066,40 @@ export class RpgWorldEngine {
           label: m.name,
         });
       }
+    } else if (this.worldMode === 'school' && this.schoolInteriorRig) {
+      const rig = this.schoolInteriorRig;
+      blips.push({
+        id: 'school_exit',
+        x: rig.exitPadPos.x,
+        z: rig.exitPadPos.z,
+        kind: 'exit',
+        color: '#22d3ee',
+        label: 'Pintu Keluar',
+      });
+      blips.push({
+        id: 'school_desk',
+        x: rig.deskPos.x,
+        z: rig.deskPos.z,
+        kind: 'chest',
+        color: '#facc15',
+        label: 'Meja Belajar',
+      });
+      blips.push({
+        id: 'school_teacher',
+        x: rig.teacherPos.x,
+        z: rig.teacherPos.z,
+        kind: 'npc',
+        color: '#34d399',
+        label: 'Ibu Guru Ratna',
+      });
+      blips.push({
+        id: 'school_shelf',
+        x: rig.bookshelfPos.x,
+        z: rig.bookshelfPos.z,
+        kind: 'door',
+        color: '#f59e0b',
+        label: 'Rak Buku',
+      });
     }
 
     return {
@@ -41739,6 +42173,22 @@ export class RpgWorldEngine {
               centerZ: 0,
               halfW: 88,
               halfH: 55,
+            }
+        : this.worldMode === 'school'
+        ? isMini
+          ? {
+              worldMode: 'school',
+              centerX: THREE.MathUtils.clamp(this.heroPos.x, -4, 4),
+              centerZ: THREE.MathUtils.clamp(this.heroPos.z, -4, 4),
+              halfW: 11,
+              halfH: 11,
+            }
+          : {
+              worldMode: 'school',
+              centerX: 0,
+              centerZ: 0,
+              halfW: 16,
+              halfH: 10,
             }
         : isMini
         ? {
@@ -41833,6 +42283,8 @@ export class RpgWorldEngine {
         ? this.mapHiddenDungeon
         : this.worldMode === 'academy' && this.academyRig
         ? this.mapHiddenAcademy
+        : this.worldMode === 'school' && this.schoolInteriorRig
+        ? this.mapHiddenSchool
         : this.worldMode === 'ocean' && this.oceanRig
         ? this.mapHiddenOcean
         : this.mapHiddenOverworld;
@@ -42184,6 +42636,8 @@ export class RpgWorldEngine {
       activeZoneName:
         this.worldMode === 'academy'
           ? 'Istana IELTS'
+          : this.worldMode === 'school'
+          ? 'Sekolah Desa Sapaan (Dalam Kelas)'
           : this.worldMode === 'ocean'
           ? getOceanZoneInfo(this.heroPos.z, this.heroPos.y).label
           : this.isHeroUnderwater()
@@ -42237,10 +42691,13 @@ export class RpgWorldEngine {
       otherIslandsUnlocked: this.otherIslandsUnlocked,
       schoolGuideActive: this.schoolGuideActive,
       nearSchoolTeacher:
-        this.worldMode === 'overworld' && this.nearbyNpcId === 'npc_guru_desa',
+        (this.worldMode === 'overworld' || this.worldMode === 'school') &&
+        this.nearbyNpcId === 'npc_guru_desa',
       schoolTeacherOutside:
         this.schoolTeacherOutside || this.liberatedZones.has('desa_sapaan'),
       schoolSiegeRemaining: this.getSchoolSiegeRemainingCount(),
+      nearSchoolDesk: this.worldMode === 'school' && this.nearSchoolDesk,
+      nearSchoolBookshelf: this.worldMode === 'school' && this.nearSchoolBookshelf,
       portalUnlocked:
         !IELTS_TEMPORARILY_LOCKED && (!this.settings.storyLocked || this.ribbons.size >= 6),
       dungeonState: this.dungeonState
@@ -42387,6 +42844,16 @@ export class RpgWorldEngine {
         defeated,
         remaining,
         total,
+      };
+    }
+
+    if (this.worldMode === 'school') {
+      return {
+        context: 'school',
+        areaName: 'Kelas Sekolah Desa Sapaan',
+        defeated: 0,
+        remaining: 0,
+        total: 0,
       };
     }
 
@@ -42654,7 +43121,12 @@ export class RpgWorldEngine {
         }
         this.tapMoveTarget = new THREE.Vector3(pt.x, getArchipelagoGroundY(pt.x, pt.z), pt.z);
       } else {
-        const vb = this.worldMode === 'dungeon' ? this.getDungeonHalfBound() - 1.0 : 17.5;
+        const vb =
+          this.worldMode === 'school'
+            ? 6.0
+            : this.worldMode === 'dungeon'
+            ? this.getDungeonHalfBound() - 1.0
+            : 17.5;
         const cx = THREE.MathUtils.clamp(x, -vb, vb);
         const cz = THREE.MathUtils.clamp(z, -vb, vb);
         this.tapMoveTarget = new THREE.Vector3(cx, this.getDungeonSupportHeight(cx, cz, this.heroPos.y + 1), cz);
@@ -42704,6 +43176,16 @@ export class RpgWorldEngine {
           const def = getZoneNpcById(id);
           if (!best || d < best.d) best = { x: npc.x, z: npc.z, name: def?.name || 'Penjaga', d };
         }
+      } else if (this.worldMode === 'school' && this.schoolInteriorRig) {
+        best = {
+          x: this.schoolInteriorRig.teacherPos.x,
+          z: this.schoolInteriorRig.teacherPos.z,
+          name: 'Ibu Guru Ratna',
+          d: Math.hypot(
+            this.schoolInteriorRig.teacherPos.x - this.heroPos.x,
+            this.schoolInteriorRig.teacherPos.z - this.heroPos.z,
+          ),
+        };
       } else if (this.worldMode === 'academy') {
         for (const [id, npc] of this.academyNpcs.entries()) {
           const d = Math.hypot(npc.x - this.heroPos.x, npc.z - this.heroPos.z);

@@ -33,7 +33,8 @@ import {
   WEAPONS,
   ZONE_DOORS,
 } from '../data/diglosaCatalog';
-import { CameraMode, CitizenGreetingLabel, DivingGearId, LiveMapSnapshot, OceanMaterials, PlaneAmmoType, RpgHudSnapshot, SwimStyleId, SwimStylePreference, WeaponId } from '../types/game';
+import { CameraMode, CitizenGreetingLabel, DesaSchoolTab, DivingGearId, LiveMapSnapshot, OceanMaterials, PlaneAmmoType, RpgHudSnapshot, SwimStyleId, SwimStylePreference, WeaponId } from '../types/game';
+import { getWordsForZone } from '../data/vocabCatalog';
 import { DIVING_GEAR_DEFS } from '../data/worldAnchors';
 import { SEA_BIOTA_CATALOG } from '../three/seaBiotaCatalog';
 import {
@@ -221,6 +222,7 @@ interface RpgHudProps {
   onTogglePointerLock: () => void;
   onJump: () => void;
   onOpenCrafting: () => void;
+  onOpenDesaSchoolTab?: (tab: DesaSchoolTab) => void;
   onVirtualMove: (vx: number, vz: number) => void;
   onExitDungeon: () => void;
   onEnterOcean?: () => void;
@@ -377,6 +379,7 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
   onTogglePointerLock,
   onJump,
   onOpenCrafting,
+  onOpenDesaSchoolTab,
   onVirtualMove,
   onExitDungeon,
   onEnterOcean,
@@ -1218,7 +1221,7 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
         </div>
 
         {/* Right-Side Location/Clock Strip + Area Monster Progress Tracker (shown when Info HUD toggle is active) */}
-        {!showInfoHud && (hud.worldMode === 'dungeon' || hud.worldMode === 'academy' || hud.oceanSurvival) && (
+        {!showInfoHud && (hud.worldMode === 'dungeon' || hud.worldMode === 'academy' || hud.worldMode === 'school' || hud.oceanSurvival) && (
           <div className="pointer-events-auto mt-0.5 flex items-center justify-end gap-1">
             {hud.oceanSurvival && (
               <>
@@ -1240,13 +1243,13 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
                 </button>
               </>
             )}
-            {(hud.worldMode === 'dungeon' || hud.worldMode === 'academy') && !hud.oceanSurvival && (
+            {(hud.worldMode === 'dungeon' || hud.worldMode === 'academy' || hud.worldMode === 'school') && !hud.oceanSurvival && (
               <button
                 type="button"
                 onClick={onExitDungeon}
                 className="rounded-full bg-cyan-600/90 px-2.5 py-1 text-[10px] font-extrabold text-white shadow-md hover:bg-cyan-500"
               >
-                Keluar
+                {hud.worldMode === 'school' ? 'Keluar Kelas' : 'Keluar'}
               </button>
             )}
           </div>
@@ -1331,6 +1334,21 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
             </div>
           )}
 
+          {hud.worldMode === 'school' && (
+            <div className="pointer-events-auto flex w-full items-center justify-between gap-1.5 rounded-full border border-emerald-300/45 bg-emerald-950/90 px-2.5 py-0.5 text-white shadow-md">
+              <span className="min-w-0 truncate font-mono-nums text-[10px] font-extrabold text-emerald-200">
+                🏫 Kelas Sekolah Desa Sapaan
+              </span>
+              <button
+                type="button"
+                onClick={onExitDungeon}
+                className="shrink-0 rounded-full bg-cyan-600/90 px-2 py-0.5 text-[9px] font-extrabold text-white hover:bg-cyan-500"
+              >
+                Keluar Kelas
+              </button>
+            </div>
+          )}
+
           {hud.oceanSurvival && (
             <div className="pointer-events-auto flex w-full items-center justify-between gap-1.5 rounded-full border border-cyan-400/45 bg-slate-950/92 px-2.5 py-0.5 text-white shadow-md">
               <span className="min-w-0 truncate font-mono-nums text-[10px] font-extrabold text-cyan-200">
@@ -1400,6 +1418,32 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
                         Bos Pintu 5
                       </span>
                     )}
+                  </div>
+                </div>
+              );
+            }
+
+            if (hud.worldMode === 'school') {
+              const desaWords = getWordsForZone('desa_sapaan');
+              const desaMastered = desaWords.filter((w) => (hud.wordProgress[w.id]?.b ?? 0) >= 3).length;
+              const desaPct =
+                desaWords.length > 0 ? Math.min(100, Math.round((desaMastered / desaWords.length) * 100)) : 0;
+              return (
+                <div className="w-full rounded-xl border border-emerald-300/35 bg-slate-950/88 px-2.5 py-1 text-white shadow-md">
+                  <div className="flex items-center justify-between gap-1.5 font-mono-nums text-[9.5px] font-extrabold sm:text-[10px]">
+                    <span className="truncate text-emerald-200">📖 Kosakata Desa</span>
+                    <span className="shrink-0 text-amber-200">
+                      Hafal {desaMastered}/{desaWords.length}
+                    </span>
+                  </div>
+                  <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
+                    <div
+                      className="h-full bg-gradient-to-r from-emerald-500 to-amber-300 transition-all duration-200"
+                      style={{ width: `${desaPct}%` }}
+                    />
+                  </div>
+                  <div className="mt-0.5 truncate font-mono-nums text-[8.5px] font-bold text-slate-300 sm:text-[9px]">
+                    Dekati Meja / Rak Buku / Ibu Guru
                   </div>
                 </div>
               );
@@ -2746,6 +2790,64 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
               className="pointer-events-none h-full w-full select-none object-contain"
               draggable={false}
             />
+          </button>
+        )}
+
+        {hud.worldMode === 'school' && hud.nearSchoolDesk && (
+          <div className="flex flex-col items-end gap-1.5">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => (onOpenDesaSchoolTab ? onOpenDesaSchoolTab('typing') : onPrimaryAction())}
+                title="Buka Lembar Ketik"
+                className="rounded-xl border border-amber-300/75 bg-slate-950/92 px-2.5 py-1 text-[10px] font-black text-amber-200 shadow-md transition-transform hover:scale-105 active:scale-95"
+              >
+                ⌨️ Ketik
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenDesaSchoolTab ? onOpenDesaSchoolTab('handwriting') : onPrimaryAction()
+                }
+                title="Buka Buku Tulis Tangan"
+                className="rounded-xl border border-emerald-300/75 bg-slate-950/92 px-2.5 py-1 text-[10px] font-black text-emerald-200 shadow-md transition-transform hover:scale-105 active:scale-95"
+              >
+                ✍️ Tulis
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => (onOpenDesaSchoolTab ? onOpenDesaSchoolTab('sheets') : onPrimaryAction())}
+              title="Ambil Buku & Kertas Bacaan [E]"
+              className="flex h-[52px] items-center gap-1.5 rounded-full border-2 border-amber-300 bg-gradient-to-r from-emerald-600 to-teal-700 px-3.5 text-xs font-black text-white shadow-[0_5px_16px_rgba(16,185,129,0.55)] transition-transform hover:scale-105 active:scale-90"
+            >
+              <span>📖</span>
+              <span>Buku &amp; Kertas [E]</span>
+            </button>
+          </div>
+        )}
+
+        {hud.worldMode === 'school' && hud.nearSchoolBookshelf && !hud.nearSchoolDesk && (
+          <button
+            type="button"
+            onClick={() => (onOpenDesaSchoolTab ? onOpenDesaSchoolTab('study') : onPrimaryAction())}
+            title="Buka Rak Buku Sekolah [E]"
+            className="flex h-[52px] items-center gap-1.5 rounded-full border-2 border-amber-300 bg-amber-700/95 px-3.5 text-xs font-black text-white shadow-[0_5px_14px_rgba(245,158,11,0.55)] transition-transform hover:scale-105 active:scale-90"
+          >
+            <span>📚</span>
+            <span>Rak Buku [E]</span>
+          </button>
+        )}
+
+        {hud.worldMode === 'school' && hud.nearSchoolTeacher && !hud.nearSchoolDesk && (
+          <button
+            type="button"
+            onClick={() => (onOpenDesaSchoolTab ? onOpenDesaSchoolTab('practice') : onPrimaryAction())}
+            title="Tanya & Ujian Ibu Guru Ratna [E]"
+            className="flex h-[52px] items-center gap-1.5 rounded-full border-2 border-emerald-300 bg-emerald-700/95 px-3.5 text-xs font-black text-white shadow-[0_5px_14px_rgba(16,185,129,0.55)] transition-transform hover:scale-105 active:scale-90"
+          >
+            <span>👩‍🏫</span>
+            <span>Ujian Ibu Guru [E]</span>
           </button>
         )}
 
