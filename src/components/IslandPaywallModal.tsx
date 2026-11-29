@@ -11,7 +11,9 @@ import {
   X,
 } from 'lucide-react';
 import { ZONE_INFO } from '../data/diglosaCatalog';
+import { auth } from '../firebase';
 import { ZoneId } from '../types/game';
+import { IslandEntitlementProof } from '../utils/saveIntegrity';
 import { RpgBoardPanel, RpgPillButton } from './RpgUiKit';
 
 export type PaymentGatewayId = 'midtrans' | 'xendit';
@@ -24,7 +26,7 @@ interface IslandPaywallModalProps {
   targetZoneId?: ZoneId | null;
   playerName: string;
   onDecline: () => void;
-  onUnlocked: () => void;
+  onUnlocked: (proof?: IslandEntitlementProof) => void;
   onClose?: () => void;
 }
 
@@ -76,12 +78,14 @@ export const IslandPaywallModal: React.FC<IslandPaywallModalProps> = ({
 
     setLoading(true);
     try {
+      const playerUid = auth.currentUser?.uid || '';
       const res = await fetch(`${PAYMENT_API_URL}/api/payments/create-checkout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           gateway,
           productId: 'diglosa_all_islands_pass',
+          playerUid,
           playerName,
           targetZoneId: targetZoneId || 'hutan_satwa',
           amountIdr: 49000,
@@ -90,8 +94,11 @@ export const IslandPaywallModal: React.FC<IslandPaywallModalProps> = ({
       const data = (await res.json().catch(() => null)) as
         | {
             orderId?: string;
+            gateway?: PaymentGatewayId;
             checkoutUrl?: string;
             paid?: boolean;
+            signature?: string;
+            entitlementToken?: string;
             message?: string;
           }
         | null;
@@ -99,13 +106,25 @@ export const IslandPaywallModal: React.FC<IslandPaywallModalProps> = ({
       if (!res.ok || !data) {
         throw new Error(data?.message || `Gagal membuat transaksi ${gateway.toUpperCase()} (${res.status}).`);
       }
-      if (data.paid) {
-        onUnlocked();
+      if (data.paid === true) {
+        if (typeof data.orderId !== 'string' || data.orderId.trim().length < 4) {
+          throw new Error('Respons konfirmasi pembayaran tidak menyertakan orderId yang valid.');
+        }
+        onUnlocked({
+          orderId: data.orderId.trim(),
+          gateway: data.gateway === 'xendit' ? 'xendit' : gateway,
+          signature: typeof data.signature === 'string' ? data.signature : undefined,
+          entitlementToken:
+            typeof data.entitlementToken === 'string' ? data.entitlementToken : undefined,
+        });
         return;
+      }
+      if (typeof data.orderId !== 'string' || !data.orderId.trim()) {
+        throw new Error('Gateway tidak mengembalikan ID transaksi (orderId) yang valid.');
       }
       setCheckoutSession({
         gateway,
-        orderId: data.orderId || `ORDER-${Date.now()}`,
+        orderId: data.orderId.trim(),
         checkoutUrl: data.checkoutUrl,
         statusMessage:
           data.message ||
@@ -123,19 +142,34 @@ export const IslandPaywallModal: React.FC<IslandPaywallModalProps> = ({
     setVerifying(true);
     setErrorMsg(null);
     try {
+      const playerUid = auth.currentUser?.uid || '';
       const res = await fetch(
         `${PAYMENT_API_URL}/api/payments/status?orderId=${encodeURIComponent(
           checkoutSession.orderId,
-        )}&gateway=${encodeURIComponent(checkoutSession.gateway)}`,
+        )}&gateway=${encodeURIComponent(checkoutSession.gateway)}&playerUid=${encodeURIComponent(
+          playerUid,
+        )}`,
       );
       const data = (await res.json().catch(() => null)) as {
         paid?: boolean;
+        orderId?: string;
+        gateway?: PaymentGatewayId;
         status?: string;
+        signature?: string;
+        entitlementToken?: string;
         message?: string;
       } | null;
 
-      if (res.ok && data?.paid) {
-        onUnlocked();
+      const orderMatches = !data?.orderId || data.orderId === checkoutSession.orderId;
+      const gatewayMatches = !data?.gateway || data.gateway === checkoutSession.gateway;
+      if (res.ok && data?.paid === true && orderMatches && gatewayMatches) {
+        onUnlocked({
+          orderId: data.orderId || checkoutSession.orderId,
+          gateway: checkoutSession.gateway,
+          signature: typeof data.signature === 'string' ? data.signature : undefined,
+          entitlementToken:
+            typeof data.entitlementToken === 'string' ? data.entitlementToken : undefined,
+        });
         return;
       }
       setErrorMsg(
@@ -208,6 +242,9 @@ export const IslandPaywallModal: React.FC<IslandPaywallModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  if (gateway !== 'midtrans') {
+                    setCheckoutSession(null);
+                  }
                   setGateway('midtrans');
                   setErrorMsg(null);
                 }}
@@ -232,6 +269,9 @@ export const IslandPaywallModal: React.FC<IslandPaywallModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  if (gateway !== 'xendit') {
+                    setCheckoutSession(null);
+                  }
                   setGateway('xendit');
                   setErrorMsg(null);
                 }}

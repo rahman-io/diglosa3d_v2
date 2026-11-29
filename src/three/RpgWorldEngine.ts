@@ -48,6 +48,14 @@ import {
 } from '../data/vocabCatalog';
 import { getDevicePerfProfile } from '../utils/devicePerf';
 import {
+  computeSaveIntegrityMac,
+  hasVerifiedIslandEntitlement,
+  IslandEntitlementProof,
+  normalizeAccountUid,
+  saveVerifiedIslandEntitlement,
+  verifySavePayloadIntegrity,
+} from '../utils/saveIntegrity';
+import {
   getCharacterPreset,
   getMultiplayerGroupSpawnPoint,
   loadSavedCharacterId,
@@ -622,6 +630,10 @@ interface SavedStatePayload {
   activeMissionGuideZone?: ZoneId | null;
   otherIslandsUnlocked?: boolean;
   schoolGuideActive?: boolean;
+  ownerUid?: string;
+  entitlementOrderId?: string;
+  entitlementGateway?: 'midtrans' | 'xendit';
+  integrityMac?: string;
 }
 
 export interface SavedGameSummary {
@@ -637,21 +649,30 @@ export interface SavedGameSummary {
   characterId?: CharacterPresetId;
 }
 
-export function readSavedGameSummary(): SavedGameSummary | null {
+export function readSavedGameSummary(currentAccountUid?: string | null): SavedGameSummary | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const data = JSON.parse(raw) as Partial<SavedStatePayload>;
     if (!data || typeof data !== 'object') return null;
-    const xp = typeof data.xp === 'number' ? data.xp : 0;
+    const integrity = verifySavePayloadIntegrity(data, currentAccountUid);
+    const xp = typeof data.xp === 'number' && Number.isFinite(data.xp) ? Math.max(0, data.xp) : 0;
     const levelInfo = getLevelInfo(xp);
     const wordProgress = data.wordProgress || {};
     let wordsMastered = 0;
     for (const wp of Object.values(wordProgress)) {
       if (wp && typeof wp.b === 'number' && wp.b >= 3) wordsMastered++;
     }
-    const worldMode: WorldLocationMode = data.lastWorldMode || 'overworld';
-    const zoneId = data.lastDungeonZoneId;
+    const rawWorldMode: WorldLocationMode = data.lastWorldMode || 'overworld';
+    const rawZoneId = data.lastDungeonZoneId;
+    const worldMode: WorldLocationMode =
+      !integrity.verifiedUnlock &&
+      (rawWorldMode === 'ocean' ||
+        rawWorldMode === 'academy' ||
+        (rawWorldMode === 'dungeon' && rawZoneId !== 'desa_sapaan'))
+        ? 'overworld'
+        : rawWorldMode;
+    const zoneId = worldMode === 'dungeon' ? rawZoneId : undefined;
     const zoneName =
       worldMode === 'dungeon' && zoneId && ZONE_INFO[zoneId]
         ? `Gua ${ZONE_INFO[zoneId].name}`
@@ -660,13 +681,23 @@ export function readSavedGameSummary(): SavedGameSummary | null {
           : worldMode === 'academy'
             ? 'Istana IELTS'
             : 'Nusantara Kata';
+    const rawRibbons = Array.isArray(data.ribbons) ? data.ribbons : [];
+    const crowns = integrity.verifiedUnlock
+      ? rawRibbons.length
+      : rawRibbons.filter((z) => z === 'desa_sapaan').length;
     return {
       level: levelInfo.level,
-      score: typeof data.score === 'number' ? data.score : 0,
-      diamonds: typeof data.diamonds === 'number' ? data.diamonds : 0,
-      crowns: Array.isArray(data.ribbons) ? data.ribbons.length : 0,
+      score: typeof data.score === 'number' && Number.isFinite(data.score) ? Math.max(0, data.score) : 0,
+      diamonds:
+        typeof data.diamonds === 'number' && Number.isFinite(data.diamonds)
+          ? Math.max(0, data.diamonds)
+          : 0,
+      crowns,
       wordsMastered,
-      monstersDefeated: typeof data.monstersDefeated === 'number' ? data.monstersDefeated : 0,
+      monstersDefeated:
+        typeof data.monstersDefeated === 'number' && Number.isFinite(data.monstersDefeated)
+          ? Math.max(0, data.monstersDefeated)
+          : 0,
       difficulty: data.settings?.difficulty || 'petualang',
       worldMode,
       zoneName,
@@ -1731,6 +1762,9 @@ export class RpgWorldEngine {
   private pendingUnlockedGuideZone: ZoneId | null = null;
   private otherIslandsUnlocked = false;
   private schoolGuideActive = false;
+  private accountUid = '';
+  private entitlementOrderId = '';
+  private entitlementGateway: 'midtrans' | 'xendit' | '' = '';
   private lastLockPromptMs = 0;
   private schoolTeacherRig: DiverseNpcRigResult | null = null;
   private schoolTeacherAlertMesh: THREE.Mesh | null = null;
@@ -1931,6 +1965,7 @@ export class RpgWorldEngine {
   private localPlayerName = loadSavedPlayerName('Hoot');
   private multiplayerActive = false;
   private localMultiplayerUid = '';
+  private multiplayerHostUid = '';
   private isMultiplayerHost = true;
   private hasConnectedPeers = false;
   private awaitingRejoinWorldSync = false;
@@ -2530,6 +2565,7 @@ export class RpgWorldEngine {
         if (!sk.alive) savedDefeatedSeaSkyIds.push(sk.id);
       }
 
+      const ownerUid = normalizeAccountUid(this.accountUid || this.localMultiplayerUid);
       const payload: SavedStatePayload = {
         version: 1,
         xp: this.xp,
@@ -2617,7 +2653,14 @@ export class RpgWorldEngine {
         activeMissionGuideZone: this.activeMissionGuideZone,
         otherIslandsUnlocked: this.otherIslandsUnlocked,
         schoolGuideActive: this.schoolGuideActive,
+        ownerUid,
+        entitlementOrderId: this.entitlementOrderId || undefined,
+        entitlementGateway:
+          this.entitlementGateway === 'midtrans' || this.entitlementGateway === 'xendit'
+            ? this.entitlementGateway
+            : undefined,
       };
+      payload.integrityMac = computeSaveIntegrityMac(payload, ownerUid);
       localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
       this.hasSave = true;
     } catch {
@@ -2630,15 +2673,24 @@ export class RpgWorldEngine {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return false;
       const data = JSON.parse(raw) as SavedStatePayload;
+      if (!data || typeof data !== 'object') return false;
+      const integrity = verifySavePayloadIntegrity(data, this.accountUid || this.localMultiplayerUid);
       if (data.characterId) {
         this.localCharacterId = data.characterId;
         applyHeroAppearance(this.hero, getCharacterPreset(data.characterId).colors, data.characterId);
       }
-      this.xp = data.xp || 0;
-      this.maxHp = data.maxHp || TUNE.hpStart;
+      this.xp = typeof data.xp === 'number' && Number.isFinite(data.xp) ? Math.max(0, data.xp) : 0;
+      this.maxHp =
+        typeof data.maxHp === 'number' && Number.isFinite(data.maxHp)
+          ? Math.max(1, Math.min(20, data.maxHp))
+          : TUNE.hpStart;
       this.hp = Math.max(1, Math.min(this.maxHp, data.hp || this.maxHp));
-      this.diamonds = data.diamonds ?? 1;
-      this.score = data.score || 0;
+      this.diamonds =
+        typeof data.diamonds === 'number' && Number.isFinite(data.diamonds)
+          ? Math.max(0, data.diamonds)
+          : 1;
+      this.score =
+        typeof data.score === 'number' && Number.isFinite(data.score) ? Math.max(0, data.score) : 0;
       this.maxStreak = data.maxStreak || 0;
       const today = todayKey();
       if (data.dailyDate === today) {
@@ -2676,23 +2728,35 @@ export class RpgWorldEngine {
       this.starterWeaponPicked = Boolean(data.starterWeaponPicked);
       this.swimSuitPicked = Boolean(data.swimSuitPicked);
       this.ownedRelics = new Set(data.ownedRelics || []);
-      this.ribbons = new Set(data.ribbons || []);
-      this.liberatedZones = new Set(data.liberatedZones || []);
+      const allowZone = (z: ZoneId) =>
+        integrity.verifiedUnlock || ((!integrity.tampered && !integrity.accountMismatch) && z === 'desa_sapaan') || z === 'desa_sapaan';
+      const filterZoneList = (list?: ZoneId[]) =>
+        Array.isArray(list) ? list.filter((z) => z in ZONE_INFO && allowZone(z)) : [];
+      this.ribbons = new Set(filterZoneList(data.ribbons));
+      this.liberatedZones = new Set(filterZoneList(data.liberatedZones));
       this.zoneMistFade = {};
       this.liberatedZones.forEach((zId) => {
         this.zoneMistFade[zId] = 0;
       });
       this.pendingLiberationCutsceneZone = null;
-      this.captiveRescuedZones = new Set(data.captiveRescuedZones ?? data.liberatedZones ?? []);
-      this.guardianReunitedZones = new Set(data.guardianReunitedZones ?? data.liberatedZones ?? []);
-      this.areaTrophies = new Set(data.areaTrophies || []);
-      this.areaDoorsCleared = data.areaDoorsCleared || {
+      this.captiveRescuedZones = new Set(filterZoneList(data.captiveRescuedZones ?? data.liberatedZones));
+      this.guardianReunitedZones = new Set(filterZoneList(data.guardianReunitedZones ?? data.liberatedZones));
+      this.areaTrophies = new Set(filterZoneList(data.areaTrophies));
+      const rawDoors = data.areaDoorsCleared || {
         desa_sapaan: [],
         pasar_rasa: [],
         hutan_satwa: [],
         gerbang_kota: [],
         menara_waktu: [],
         gua_portal: [],
+      };
+      this.areaDoorsCleared = {
+        desa_sapaan: Array.isArray(rawDoors.desa_sapaan) ? [...rawDoors.desa_sapaan] : [],
+        pasar_rasa: integrity.verifiedUnlock && Array.isArray(rawDoors.pasar_rasa) ? [...rawDoors.pasar_rasa] : [],
+        hutan_satwa: integrity.verifiedUnlock && Array.isArray(rawDoors.hutan_satwa) ? [...rawDoors.hutan_satwa] : [],
+        gerbang_kota: integrity.verifiedUnlock && Array.isArray(rawDoors.gerbang_kota) ? [...rawDoors.gerbang_kota] : [],
+        menara_waktu: integrity.verifiedUnlock && Array.isArray(rawDoors.menara_waktu) ? [...rawDoors.menara_waktu] : [],
+        gua_portal: integrity.verifiedUnlock && Array.isArray(rawDoors.gua_portal) ? [...rawDoors.gua_portal] : [],
       };
       this.areaDeals = data.areaDeals || {};
       this.ieltsScores = data.ieltsScores || {
@@ -2702,21 +2766,23 @@ export class RpgWorldEngine {
         speaking: 0,
         full: 0,
       };
-      this.ieltsCleared = Boolean(data.ieltsCleared);
+      this.ieltsCleared = integrity.verifiedUnlock ? Boolean(data.ieltsCleared) : false;
       if (data.settings) {
         this.settings = { ...this.settings, ...data.settings };
         this.applyGraphicsQuality();
       }
       this.introDone = Boolean(data.introDone);
-      this.caveIntrosSeen = new Set(data.caveIntrosSeen || []);
-      this.caveDoorGuideSeenZones = new Set(data.caveDoorGuideSeenZones || []);
-      this.prisonPleaSeenZones = new Set(data.prisonPleaSeenZones || []);
+      this.caveIntrosSeen = new Set(filterZoneList(data.caveIntrosSeen));
+      this.caveDoorGuideSeenZones = new Set(filterZoneList(data.caveDoorGuideSeenZones));
+      this.prisonPleaSeenZones = new Set(filterZoneList(data.prisonPleaSeenZones));
       this.prisonPleaSeenCells = new Set(data.prisonPleaSeenCells || []);
       this.unlockedPrisonCells = new Set(data.unlockedPrisonCells || []);
-      this.defeatedBossZones = new Set(data.defeatedBossZones || []);
+      this.defeatedBossZones = new Set(filterZoneList(data.defeatedBossZones));
       this.zoneCaveProgress = data.zoneCaveProgress ? { ...data.zoneCaveProgress } : {};
       this.zoneCaveDetails = data.zoneCaveDetails ? { ...data.zoneCaveDetails } : {};
-      this.defeatedAcademyEnemyIds = new Set(data.defeatedAcademyEnemyIds || []);
+      this.defeatedAcademyEnemyIds = new Set(
+        integrity.verifiedUnlock ? data.defeatedAcademyEnemyIds || [] : [],
+      );
       this.oceanGear = new Set(data.oceanGear || []);
       this.oceanMaterials = {
         pearl: data.oceanMaterials?.pearl || 0,
@@ -2734,43 +2800,92 @@ export class RpgWorldEngine {
       this.dayCount =
         typeof data.dayCount === 'number' && data.dayCount >= 1 ? Math.floor(data.dayCount) : 1;
       this.lastOverworldDayPhase = this.getDayPhaseForTick(this.worldTimeTick);
-      this.restoredWorldMode = data.lastWorldMode || 'overworld';
-      this.restoredDungeonZoneId = data.lastDungeonZoneId || null;
+
+      this.otherIslandsUnlocked = integrity.verifiedUnlock;
+      if (integrity.verifiedUnlock) {
+        this.entitlementOrderId = typeof data.entitlementOrderId === 'string' ? data.entitlementOrderId : '';
+        this.entitlementGateway =
+          data.entitlementGateway === 'midtrans' || data.entitlementGateway === 'xendit'
+            ? data.entitlementGateway
+            : '';
+      } else {
+        this.entitlementOrderId = '';
+        this.entitlementGateway = '';
+      }
+
+      const rawWorldMode: WorldLocationMode = data.lastWorldMode || 'overworld';
+      const rawDungeonZone = data.lastDungeonZoneId || null;
+      const lockedSubModeBlocked =
+        !this.otherIslandsUnlocked &&
+        (rawWorldMode === 'ocean' ||
+          rawWorldMode === 'academy' ||
+          (rawWorldMode === 'dungeon' && rawDungeonZone !== 'desa_sapaan'));
+      this.restoredWorldMode = lockedSubModeBlocked ? 'overworld' : rawWorldMode;
+      this.restoredDungeonZoneId =
+        this.restoredWorldMode === 'dungeon' ? rawDungeonZone : null;
       this.restoredDungeonMixed = Boolean(data.lastDungeonMixed);
-      if (data.lastHeroPos) {
-        const lx = data.lastHeroPos.x;
-        const lz = data.lastHeroPos.z;
-        const ly = data.lastHeroPos.y;
+
+      const sp = OVERWORLD_ANCHORS.desaSpawn;
+      if (data.lastHeroPos && !lockedSubModeBlocked) {
+        let lx = data.lastHeroPos.x;
+        let lz = data.lastHeroPos.z;
+        let ly = data.lastHeroPos.y;
+        const rawYaw = Number.isFinite(data.lastHeroPos.yaw) ? data.lastHeroPos.yaw : sp.yaw;
+        if (
+          this.restoredWorldMode === 'overworld' &&
+          !this.otherIslandsUnlocked &&
+          !isAllowedStarterWorldPos(lx, lz)
+        ) {
+          const clampedPt = { x: lx, z: lz };
+          if (!Number.isFinite(lx) || !Number.isFinite(lz) || isLockedAirbasePos(lx, lz, 2.5)) {
+            lx = sp.x;
+            lz = sp.z;
+          } else {
+            clampPosToStarterZone(clampedPt, 0.9);
+            lx = clampedPt.x;
+            lz = clampedPt.z;
+          }
+          ly = getArchipelagoGroundY(lx, lz);
+        }
         const inArchBounds =
           Number.isFinite(lx) &&
           Number.isFinite(lz) &&
           Math.abs(lx) < WORLD_OCEAN_LIMIT - 4 &&
           Math.abs(lz) < WORLD_OCEAN_LIMIT - 4;
         if (this.restoredWorldMode === 'overworld' && !isWalkableArchipelago(lx, lz)) {
-          if (inArchBounds) {
+          if (inArchBounds && (this.otherIslandsUnlocked || isAllowedStarterWorldPos(lx, lz))) {
             const minSeabed = getArchipelagoSeabedY(lx, lz) + 0.45;
             this.restoredHeroPos = {
               x: lx,
               y: THREE.MathUtils.clamp(Number.isFinite(ly) ? ly : -1.16, minSeabed, 0),
               z: lz,
-              yaw: data.lastHeroPos.yaw || 0,
+              yaw: rawYaw,
             };
           } else {
-            const sp = OVERWORLD_ANCHORS.desaSpawn;
             this.restoredHeroPos = { x: sp.x, y: getArchipelagoGroundY(sp.x, sp.z), z: sp.z, yaw: sp.yaw };
           }
         } else {
           this.restoredHeroPos = {
-            ...data.lastHeroPos,
-            y: this.restoredWorldMode === 'overworld' ? getArchipelagoGroundY(lx, lz) : ly,
+            x: Number.isFinite(lx) ? lx : sp.x,
+            z: Number.isFinite(lz) ? lz : sp.z,
+            yaw: rawYaw,
+            y:
+              this.restoredWorldMode === 'overworld'
+                ? getArchipelagoGroundY(Number.isFinite(lx) ? lx : sp.x, Number.isFinite(lz) ? lz : sp.z)
+                : Number.isFinite(ly)
+                  ? ly
+                  : 0,
           };
         }
       } else {
         this.restoredHeroPos = null;
       }
+
       if (
         data.savedOverworldHeroPos &&
-        isWalkableArchipelago(data.savedOverworldHeroPos.x, data.savedOverworldHeroPos.z)
+        isWalkableArchipelago(data.savedOverworldHeroPos.x, data.savedOverworldHeroPos.z) &&
+        (this.otherIslandsUnlocked ||
+          isAllowedStarterWorldPos(data.savedOverworldHeroPos.x, data.savedOverworldHeroPos.z))
       ) {
         this.savedOverworldHeroPos.set(
           data.savedOverworldHeroPos.x,
@@ -2778,7 +2893,6 @@ export class RpgWorldEngine {
           data.savedOverworldHeroPos.z,
         );
       } else {
-        const sp = OVERWORLD_ANCHORS.desaSpawn;
         this.savedOverworldHeroPos.set(sp.x, getArchipelagoGroundY(sp.x, sp.z), sp.z);
       }
       this.nightWaveDaySpawned = data.nightWaveDaySpawned || 0;
@@ -2814,9 +2928,12 @@ export class RpgWorldEngine {
         : null;
       this.hutanSatwaRefugeeStorySeen = Boolean(data.hutanSatwaRefugeeStorySeen);
       this.hutanSatwaRefugeeResting = Boolean(data.hutanSatwaRefugeeResting);
-      this.activeMissionGuideZone = data.activeMissionGuideZone ?? null;
-      this.otherIslandsUnlocked = Boolean(data.otherIslandsUnlocked);
-      this.schoolGuideActive = Boolean(data.schoolGuideActive);
+      const rawGuideZone = data.activeMissionGuideZone ?? null;
+      this.activeMissionGuideZone =
+        rawGuideZone && (this.otherIslandsUnlocked || rawGuideZone === 'desa_sapaan')
+          ? rawGuideZone
+          : null;
+      this.schoolGuideActive = Boolean(data.schoolGuideActive) && !this.otherIslandsUnlocked;
       this.syncReunitedCaptivesAndGates();
       this.syncRestingSurvivorsRig();
       return true;
@@ -3267,6 +3384,7 @@ export class RpgWorldEngine {
   }
 
   private checkZoneFogClear(zoneId: ZoneId, announce = true): boolean {
+    if (!this.otherIslandsUnlocked && zoneId !== 'desa_sapaan') return false;
     if (!this.captiveRescuedZones.has(zoneId) || this.liberatedZones.has(zoneId)) return false;
     const { alive } = this.getZoneIslandCounts(zoneId);
     if (alive > 0) return false;
@@ -3442,9 +3560,14 @@ export class RpgWorldEngine {
     this.pushHud(true);
   }
 
-  public unlockOtherIslands(): void {
+  public unlockOtherIslands(proof?: IslandEntitlementProof): void {
     this.otherIslandsUnlocked = true;
     this.schoolGuideActive = false;
+    if (proof?.orderId) {
+      this.entitlementOrderId = proof.orderId;
+      this.entitlementGateway = proof.gateway;
+    }
+    saveVerifiedIslandEntitlement(this.accountUid || this.localMultiplayerUid, proof);
     if (this.pendingUnlockedGuideZone) {
       this.activeMissionGuideZone = this.pendingUnlockedGuideZone;
       this.pendingUnlockedGuideZone = null;
@@ -5475,7 +5598,11 @@ export class RpgWorldEngine {
 
     this.updateOverworldDayNightAtmosphere(0, false);
 
-    if (this.restoredWorldMode === 'dungeon' && this.restoredDungeonZoneId) {
+    if (
+      this.restoredWorldMode === 'dungeon' &&
+      this.restoredDungeonZoneId &&
+      (this.otherIslandsUnlocked || this.restoredDungeonZoneId === 'desa_sapaan')
+    ) {
       this.enterZoneDungeon(this.restoredDungeonZoneId, this.restoredDungeonMixed, true);
       if (targetPhase === 'gameover') {
         this.hp = 0;
@@ -5490,7 +5617,11 @@ export class RpgWorldEngine {
       return;
     }
 
-    if (this.restoredWorldMode === 'academy' && !IELTS_TEMPORARILY_LOCKED) {
+    if (
+      this.restoredWorldMode === 'academy' &&
+      this.otherIslandsUnlocked &&
+      !IELTS_TEMPORARILY_LOCKED
+    ) {
       this.enterAcademy(true);
       if (targetPhase === 'gameover') {
         this.hp = 0;
@@ -5635,6 +5766,27 @@ export class RpgWorldEngine {
     applyHeroAppearance(this.hero, getCharacterPreset(characterId).colors, characterId);
   }
 
+  public setAccountUid(uid?: string | null): void {
+    const clean = typeof uid === 'string' ? uid.trim().slice(0, 128) : '';
+    if (clean === this.accountUid) return;
+    this.accountUid = clean;
+    if (this.phase === 'title') {
+      const savedOk = this.loadProgress();
+      this.hasSave = savedOk;
+      if (savedOk) {
+        this.initDefaultQuests();
+      }
+      this.pushHud(true);
+    } else if (!this.otherIslandsUnlocked && hasVerifiedIslandEntitlement(clean)) {
+      this.otherIslandsUnlocked = true;
+      this.pushHud(true);
+    }
+  }
+
+  public setMultiplayerHostUid(hostUid?: string | null): void {
+    this.multiplayerHostUid = typeof hostUid === 'string' ? hostUid.trim().slice(0, 128) : '';
+  }
+
   public setMultiplayerActive(active: boolean, localUid?: string): void {
     this.multiplayerActive = active;
     if (typeof localUid === 'string') {
@@ -5658,6 +5810,7 @@ export class RpgWorldEngine {
       this.awaitingRejoinWorldSync = false;
       this.rejoinSyncDeadlineMs = 0;
       this.localMultiplayerUid = '';
+      this.multiplayerHostUid = '';
     }
   }
 
@@ -5895,7 +6048,11 @@ export class RpgWorldEngine {
     dc: Record<ZoneId, number[]>,
   ): void {
     let changed = false;
-    for (const z of lz) {
+    const isZoneAllowedLocally = (z: ZoneId) =>
+      z in ZONE_INFO && (this.otherIslandsUnlocked || z === 'desa_sapaan');
+
+    for (const z of Array.isArray(lz) ? lz : []) {
+      if (!isZoneAllowedLocally(z)) continue;
       this.captiveRescuedZones.add(z);
       this.guardianReunitedZones.add(z);
       if (!this.liberatedZones.has(z)) {
@@ -5909,18 +6066,21 @@ export class RpgWorldEngine {
         changed = true;
       }
     }
-    for (const z of dbz) {
+    for (const z of Array.isArray(dbz) ? dbz : []) {
+      if (!isZoneAllowedLocally(z)) continue;
       if (!this.defeatedBossZones.has(z)) {
         this.defeatedBossZones.add(z);
         changed = true;
       }
     }
-    if (dc) {
+    if (dc && typeof dc === 'object') {
       (Object.keys(this.areaDoorsCleared) as ZoneId[]).forEach((zId) => {
-        const incoming = dc[zId] || [];
+        if (!isZoneAllowedLocally(zId)) return;
+        const incoming = Array.isArray(dc[zId]) ? dc[zId] : [];
         const existing = new Set(this.areaDoorsCleared[zId] || []);
         let zChanged = false;
         for (const dIdx of incoming) {
+          if (typeof dIdx !== 'number' || !Number.isInteger(dIdx) || dIdx < 0 || dIdx > 4) continue;
           if (!existing.has(dIdx)) {
             existing.add(dIdx);
             zChanged = true;
@@ -6153,6 +6313,22 @@ export class RpgWorldEngine {
     this.pushHud(true);
   }
 
+  private applyMonsterDefeatedLockedVisualOnly(m: RoamingMonster): void {
+    m.alive = false;
+    m.respawnTimer = 0;
+    m.aggroActive = false;
+    m.windupTimer = -1;
+    m.lungeTimer = 0;
+    m.mesh.visible = false;
+    this.peerMonsterTargets.delete(m.id);
+    this.monsterDamageContributors.delete(m.id);
+    if (!m.isSeaMonster && !m.isSkyMonster) {
+      if (m.mesh.parent) m.mesh.parent.remove(m.mesh);
+      const clickIdx = this.overworldClickables.indexOf(m.mesh);
+      if (clickIdx >= 0) this.overworldClickables.splice(clickIdx, 1);
+    }
+  }
+
   public handleMultiplayerPacket(
     fromUid: string,
     pkt: P2pReliableMessage,
@@ -6162,13 +6338,15 @@ export class RpgWorldEngine {
       this.localMultiplayerUid = localUid;
     }
     const myUid = this.localMultiplayerUid || localUid || 'local';
+    if (!fromUid || fromUid === myUid) return;
 
     if (pkt.t === 'wsync') {
+      if (this.multiplayerHostUid && fromUid !== this.multiplayerHostUid) return;
       if (this.isWorldAuthority() && !this.isAwaitingRejoinSync()) return;
       this.awaitingRejoinWorldSync = false;
       this.rejoinSyncDeadlineMs = 0;
-      this.dayCount = pkt.day;
-      this.worldTimeTick = pkt.tick;
+      this.dayCount = Number.isFinite(pkt.day) ? Math.max(1, Math.floor(pkt.day)) : 1;
+      this.worldTimeTick = Number.isFinite(pkt.tick) ? pkt.tick : 600;
       this.surfaceWaveMode = pkt.mode;
       this.lastOverworldDayPhase = this.getDayPhaseForTick(pkt.tick);
       this.nightWaveTotal = pkt.wtot;
@@ -6272,18 +6450,20 @@ export class RpgWorldEngine {
     }
 
     if (pkt.t === 'msync') {
+      if (this.multiplayerHostUid && fromUid !== this.multiplayerHostUid) return;
       if (this.isWorldAuthority()) return;
       for (const snap of pkt.m) {
+        if (!Number.isFinite(snap.x) || !Number.isFinite(snap.y) || !Number.isFinite(snap.z)) continue;
         this.peerMonsterTargets.set(snap.id, {
           x: snap.x,
           y: snap.y,
           z: snap.z,
-          yaw: snap.yaw,
+          yaw: Number.isFinite(snap.yaw) ? snap.yaw : 0,
           aggroActive: snap.agg,
         });
         const m = this.findOverworldMonsterById(snap.id);
         if (m) {
-          m.mobHp = snap.hp;
+          m.mobHp = Number.isFinite(snap.hp) ? Math.max(0, Math.min(200, snap.hp)) : m.mobHp;
           m.aggroActive = snap.agg;
           if (m.alive !== snap.al) {
             m.alive = snap.al;
@@ -6297,6 +6477,7 @@ export class RpgWorldEngine {
       }
       if (this.worldMode === 'overworld') {
         for (const sSnap of pkt.s) {
+          if (!Number.isFinite(sSnap.x) || !Number.isFinite(sSnap.z)) continue;
           this.peerMonsterTargets.set(`sh_${sSnap.id}`, {
             x: sSnap.x,
             y: getArchipelagoGroundY(sSnap.x, sSnap.z),
@@ -6305,7 +6486,7 @@ export class RpgWorldEngine {
           });
           const s = this.shooters.find((item) => item.id === sSnap.id);
           if (s) {
-            s.hp = sSnap.hp;
+            s.hp = Number.isFinite(sSnap.hp) ? Math.max(0, Math.min(100, sSnap.hp)) : s.hp;
             s.alive = sSnap.al;
             s.mesh.visible = sSnap.al;
           }
@@ -6316,20 +6497,28 @@ export class RpgWorldEngine {
 
     if (pkt.t === 'm_hit') {
       if (!this.isWorldAuthority()) return;
+      const safeDmg = THREE.MathUtils.clamp(
+        typeof pkt.dmg === 'number' && Number.isFinite(pkt.dmg) ? pkt.dmg : 1,
+        1,
+        30,
+      );
+      const safeDx = typeof pkt.dx === 'number' && Number.isFinite(pkt.dx) ? pkt.dx : 0;
+      const safeDz = typeof pkt.dz === 'number' && Number.isFinite(pkt.dz) ? pkt.dz : 0;
       if (pkt.isSh) {
         const s = this.shooters.find((item) => item.id === pkt.id);
         if (!s || !s.alive) return;
+        if (!this.otherIslandsUnlocked && s.zoneId !== 'desa_sapaan') return;
         let contribs = this.monsterDamageContributors.get(`sh_${s.id}`);
         if (!contribs) {
           contribs = new Set();
           this.monsterDamageContributors.set(`sh_${s.id}`, contribs);
         }
         contribs.add(fromUid);
-        s.hp -= pkt.dmg;
+        s.hp -= safeDmg;
         s.hitSquashTimer = 0.24;
-        const len = Math.max(0.25, Math.hypot(pkt.dx, pkt.dz));
-        s.x += (pkt.dx / len) * 1.4;
-        s.z += (pkt.dz / len) * 1.4;
+        const len = Math.max(0.25, Math.hypot(safeDx, safeDz));
+        s.x += (safeDx / len) * 1.4;
+        s.z += (safeDz / len) * 1.4;
         if (s.hp <= 0) {
           s.alive = false;
           s.mesh.visible = false;
@@ -6359,20 +6548,21 @@ export class RpgWorldEngine {
 
       const m = this.findOverworldMonsterById(pkt.id);
       if (!m || !m.alive) return;
+      if (!this.otherIslandsUnlocked && m.zoneId !== 'desa_sapaan') return;
       let contribs = this.monsterDamageContributors.get(m.id);
       if (!contribs) {
         contribs = new Set();
         this.monsterDamageContributors.set(m.id, contribs);
       }
       contribs.add(fromUid);
-      m.mobHp = (m.mobHp ?? m.maxMobHp ?? 4) - pkt.dmg;
+      m.mobHp = (m.mobHp ?? m.maxMobHp ?? 4) - safeDmg;
       if (m.combatOnly) {
         m.aggroActive = true;
         m.hitFlashTimer = 0.22;
       }
-      const len = Math.max(0.25, Math.hypot(pkt.dx, pkt.dz));
+      const len = Math.max(0.25, Math.hypot(safeDx, safeDz));
       if (m.isSeaMonster && this.worldMode === 'overworld') {
-        const knockPt = { x: m.x + (pkt.dx / len) * 1.2, z: m.z + (pkt.dz / len) * 1.2 };
+        const knockPt = { x: m.x + (safeDx / len) * 1.2, z: m.z + (safeDz / len) * 1.2 };
         this.constrainSeaMonsterToWater(
           knockPt,
           m.x,
@@ -6383,12 +6573,12 @@ export class RpgWorldEngine {
         m.x = knockPt.x;
         m.z = knockPt.z;
       } else if (m.isSkyMonster && this.worldMode === 'overworld') {
-        const skyPt = { x: m.x + (pkt.dx / len) * 1.35, z: m.z + (pkt.dz / len) * 1.35 };
+        const skyPt = { x: m.x + (safeDx / len) * 1.35, z: m.z + (safeDz / len) * 1.35 };
         this.clampSkyMonsterPos(m, skyPt, m.x, m.z);
         m.x = skyPt.x;
         m.z = skyPt.z;
       } else if (this.worldMode === 'overworld') {
-        const knockPt = { x: m.x + (pkt.dx / len) * 1.05, z: m.z + (pkt.dz / len) * 1.05 };
+        const knockPt = { x: m.x + (safeDx / len) * 1.05, z: m.z + (safeDz / len) * 1.05 };
         constrainToWalkableArchipelago(knockPt, 0.95);
         m.x = knockPt.x;
         m.z = knockPt.z;
@@ -6411,14 +6601,17 @@ export class RpgWorldEngine {
     }
 
     if (pkt.t === 'm_kill') {
+      if (this.multiplayerHostUid && fromUid !== this.multiplayerHostUid) return;
       if (pkt.isSh) {
         const s = this.shooters.find((item) => item.id === pkt.id);
         if (s) {
+          const lockedShooter = !this.otherIslandsUnlocked && s.zoneId !== 'desa_sapaan';
           s.alive = false;
           s.mesh.visible = false;
           s.respawnTimer = 0;
           this.peerMonsterTargets.delete(`sh_${s.id}`);
           this.monsterDamageContributors.delete(`sh_${s.id}`);
+          if (lockedShooter) return;
           this.spawnBurst(s.x, getArchipelagoGroundY(s.x, s.z) + 1.5, s.z, 0xfbbf24, 20);
         }
         if (pkt.killerUid === myUid) {
@@ -6441,6 +6634,10 @@ export class RpgWorldEngine {
 
       const m = this.findOverworldMonsterById(pkt.id);
       if (m) {
+        if (!this.otherIslandsUnlocked && m.zoneId !== 'desa_sapaan') {
+          this.applyMonsterDefeatedLockedVisualOnly(m);
+          return;
+        }
         this.applyMonsterDefeatedRemotely(m, pkt.killerUid, pkt.killerName, pkt.assists, pkt.isQuiz);
       }
       return;
@@ -6448,20 +6645,34 @@ export class RpgWorldEngine {
 
     if (pkt.t === 'shot') {
       if (this.worldMode !== pkt.md) return;
+      if (
+        !Number.isFinite(pkt.x) ||
+        !Number.isFinite(pkt.y) ||
+        !Number.isFinite(pkt.z) ||
+        !Number.isFinite(pkt.vx) ||
+        !Number.isFinite(pkt.vy) ||
+        !Number.isFinite(pkt.vz)
+      ) {
+        return;
+      }
       const fromPlayer = pkt.fp !== false;
       this.spawnProjectile({
         fromPlayer,
-        weaponId: pkt.wid,
+        weaponId: pkt.wid && pkt.wid in WEAPONS ? pkt.wid : 'ketapel',
         x: pkt.x,
         y: pkt.y,
         z: pkt.z,
         vx: pkt.vx,
         vy: pkt.vy,
         vz: pkt.vz,
-        damage: pkt.dmg,
+        damage: THREE.MathUtils.clamp(
+          typeof pkt.dmg === 'number' && Number.isFinite(pkt.dmg) ? pkt.dmg : 1,
+          0,
+          30,
+        ),
         shieldDamage: 1,
         pierceLeft: 0,
-        colorHex: pkt.col,
+        colorHex: typeof pkt.col === 'number' && Number.isFinite(pkt.col) ? pkt.col : 0xfacc15,
         visualOnly: fromPlayer,
       });
       return;
@@ -6469,28 +6680,34 @@ export class RpgWorldEngine {
 
     if (pkt.t === 'heal') {
       if (pkt.toUid !== myUid) return;
+      const safeAmt =
+        typeof pkt.amt === 'number' && Number.isFinite(pkt.amt)
+          ? THREE.MathUtils.clamp(Math.floor(pkt.amt), 1, 2)
+          : 1;
       if (this.hp > 0 && this.hp < this.maxHp) {
-        this.hp = Math.min(this.maxHp, this.hp + pkt.amt);
+        this.hp = Math.min(this.maxHp, this.hp + safeAmt);
       }
       soundEngine.playPick();
       this.spawnBurst(this.heroPos.x, this.heroPos.y + 1.8, this.heroPos.z, 0x34d399, 20);
-      this.showBanner(`❤️ ${pkt.fromName} membantumu pulih (+${pkt.amt} ❤️)!`, 3.2);
+      this.showBanner(`❤️ ${pkt.fromName} membantumu pulih (+${safeAmt} ❤️)!`, 3.2);
       this.pushHud(true);
       return;
     }
 
     if (pkt.t === 'prog') {
+      if (this.multiplayerHostUid && fromUid !== this.multiplayerHostUid) return;
       this.applyProgressSync(pkt.lz, pkt.dbz, pkt.dc);
       return;
     }
 
     if (pkt.t === 'clock') {
+      if (this.multiplayerHostUid && fromUid !== this.multiplayerHostUid) return;
       if (this.isWorldAuthority()) return;
-      this.dayCount = pkt.day;
-      this.worldTimeTick = pkt.tick;
+      this.dayCount = Number.isFinite(pkt.day) ? Math.max(1, Math.floor(pkt.day)) : this.dayCount;
+      this.worldTimeTick = Number.isFinite(pkt.tick) ? pkt.tick : this.worldTimeTick;
       this.surfaceWaveMode = pkt.mode;
-      this.lastOverworldDayPhase = this.getDayPhaseForTick(pkt.tick);
-      this.nightWaveTotal = pkt.wtot;
+      this.lastOverworldDayPhase = this.getDayPhaseForTick(this.worldTimeTick);
+      this.nightWaveTotal = Number.isFinite(pkt.wtot) ? Math.max(0, Math.floor(pkt.wtot)) : this.nightWaveTotal;
       if (pkt.wcmp) {
         this.missionWaveCompleted = true;
       }
@@ -6796,7 +7013,9 @@ export class RpgWorldEngine {
     this.hutanSatwaRefugeeResting = false;
     this.activeMissionGuideZone = null;
     this.pendingUnlockedGuideZone = null;
-    this.otherIslandsUnlocked = false;
+    this.otherIslandsUnlocked = hasVerifiedIslandEntitlement(
+      this.accountUid || this.localMultiplayerUid,
+    );
     this.schoolGuideActive = false;
     this.lastLockPromptMs = 0;
     this.clearVillagerSchoolCutscene();
@@ -12188,32 +12407,7 @@ export class RpgWorldEngine {
     this.jumpToSwimPlayedForAir = false;
     this.diveTransition = null;
     soundEngine.setSwimmingAudio(false);
-    soundEngine.setCarEngine(false, 0);
-    soundEngine.setPlaneEngine(false, 0);
-    this.clearCarControls();
-    this.clearPlaneControls();
-    if (this.carMode !== 'none') {
-      const av = this.getActiveVehicle();
-      if (av) {
-        av.driverKind = 'none';
-        av.speed = 0;
-        av.doorAngle = 0;
-      }
-      this.carMode = 'none';
-      this.carSpeed = 0;
-      this.carDoorAngle = 0;
-    }
-    if (this.planeMode !== 'none') {
-      const ap = this.getActivePlane();
-      if (ap) {
-        ap.occupied = false;
-        ap.speed = 0;
-        ap.vy = 0;
-        ap.canopyAngle = 0;
-      }
-      this.planeMode = 'none';
-    }
-    if (this.bombReticleMesh) this.bombReticleMesh.visible = false;
+    this.forceResetActiveVehicles();
     this.clearCaveBoulders();
     this.activeTnts.forEach((t) => {
       if (t.mesh.parent) t.mesh.parent.remove(t.mesh);
@@ -12282,6 +12476,35 @@ export class RpgWorldEngine {
     this.clearReunionCutscene();
     this.clearProjectiles();
     this.applyAtmosphere('overworld');
+  }
+
+  private forceResetActiveVehicles(): void {
+    soundEngine.setCarEngine(false, 0);
+    soundEngine.setPlaneEngine(false, 0);
+    this.clearCarControls();
+    this.clearPlaneControls();
+    if (this.carMode !== 'none') {
+      const av = this.getActiveVehicle();
+      if (av) {
+        av.driverKind = 'none';
+        av.speed = 0;
+        av.doorAngle = 0;
+      }
+      this.carMode = 'none';
+      this.carSpeed = 0;
+      this.carDoorAngle = 0;
+    }
+    if (this.planeMode !== 'none') {
+      const ap = this.getActivePlane();
+      if (ap) {
+        ap.occupied = false;
+        ap.speed = 0;
+        ap.vy = 0;
+        ap.canopyAngle = 0;
+      }
+      this.planeMode = 'none';
+    }
+    if (this.bombReticleMesh) this.bombReticleMesh.visible = false;
   }
 
   private clearCaveBoulders(): void {
@@ -14419,6 +14642,15 @@ export class RpgWorldEngine {
     const curSample = sampleArchipelagoTerrain(this.heroPos.x, this.heroPos.z);
     const alreadyOverWater = this.isSwimming || !curSample.isLandOrBridge || curSample.groundY < -0.15;
     if (alreadyOverWater) {
+      if (!this.otherIslandsUnlocked && !isAllowedStarterWorldPos(this.heroPos.x, this.heroPos.z)) {
+        nudgePosInsideStarterZone(this.heroPos, 2.2);
+        this.triggerLockedBorderPrompt(
+          'locked_bridge',
+          'hutan_satwa',
+          '🔒 Laut pulau lain terkunci sebelum dibeli! Kamu tetap bisa berenang dan menyelam di pesisir Desa Sapaan.',
+        );
+        return;
+      }
       this.tapMoveTarget = null;
       this.isSwimming = true;
       this.heroDiveActive = true;
@@ -14442,6 +14674,14 @@ export class RpgWorldEngine {
     if (!waterSpot) {
       soundEngine.playNo();
       this.showBanner('🌊 Dekati tepi laut atau dermaga untuk mulai menyelam!', 2.5);
+      return;
+    }
+    if (!this.otherIslandsUnlocked && !isAllowedStarterWorldPos(waterSpot.x, waterSpot.z)) {
+      this.triggerLockedBorderPrompt(
+        'locked_bridge',
+        'hutan_satwa',
+        '🔒 Laut pulau lain terkunci sebelum dibeli! Menyelamlah dari tepi pantai selatan/barat Desa Sapaan.',
+      );
       return;
     }
 
@@ -14984,6 +15224,7 @@ export class RpgWorldEngine {
     ];
     for (const off of candidates) {
       const p = veh ? this.getVehicleWorldPoint(veh, off) : this.getCarWorldPoint(off);
+      if (!this.otherIslandsUnlocked && !isAllowedStarterWorldPos(p.x, p.z)) continue;
       const s = sampleArchipelagoTerrain(p.x, p.z);
       const refY = veh ? veh.pos.y : this.carPos.y;
       if (s.isLandOrBridge && s.groundY >= 0.05 && Math.abs(s.groundY - refY) < 2.2) {
@@ -14998,6 +15239,14 @@ export class RpgWorldEngine {
       }
     }
     const fallback = veh ? this.getVehicleWorldPoint(veh, board) : this.getCarWorldPoint(board);
+    if (!this.otherIslandsUnlocked && !isAllowedStarterWorldPos(fallback.x, fallback.z)) {
+      if (isLockedAirbasePos(fallback.x, fallback.z, 2.5)) {
+        fallback.x = OVERWORLD_ANCHORS.desaSpawn.x;
+        fallback.z = OVERWORLD_ANCHORS.desaSpawn.z;
+      } else {
+        clampPosToStarterZone(fallback, 0.9);
+      }
+    }
     fallback.y = Math.max(0.1, getArchipelagoGroundY(fallback.x, fallback.z));
     if (this.villageRig) {
       resolveObstacleBoxes(fallback, 0.56, this.villageRig.obstacles, fallback.y, 2.2);
@@ -15029,6 +15278,15 @@ export class RpgWorldEngine {
         if (!target) target = this.getActiveVehicle();
       }
       if (!target) return;
+      if (!this.otherIslandsUnlocked && !isAllowedStarterWorldPos(target.pos.x, target.pos.z)) {
+        this.triggerLockedBorderPrompt(
+          'locked_zone',
+          getZoneForPosition(target.pos.x, target.pos.z),
+          `🔒 ${target.name} berada di pulau terkunci sebelum pembelian akses kepulauan!`,
+          true,
+        );
+        return;
+      }
 
       if (target.driverKind === 'npc') {
         soundEngine.playNo();
@@ -15343,6 +15601,7 @@ export class RpgWorldEngine {
     ];
     for (const off of candidates) {
       const pt = this.getPlaneWorldPoint(pl, off);
+      if (!this.otherIslandsUnlocked && !isAllowedStarterWorldPos(pt.x, pt.z)) continue;
       const s = sampleArchipelagoTerrain(pt.x, pt.z);
       if (s.isLandOrBridge && s.groundY >= 0.05 && Math.abs(s.groundY - pl.pos.y) < 3.0) {
         pt.y = s.groundY;
@@ -15350,6 +15609,14 @@ export class RpgWorldEngine {
       }
     }
     const fallback = this.getPlaneWorldPoint(pl, pl.rig.boardOutsideOffset);
+    if (!this.otherIslandsUnlocked && !isAllowedStarterWorldPos(fallback.x, fallback.z)) {
+      if (isLockedAirbasePos(fallback.x, fallback.z, 2.5)) {
+        fallback.x = OVERWORLD_ANCHORS.desaSpawn.x;
+        fallback.z = OVERWORLD_ANCHORS.desaSpawn.z;
+      } else {
+        clampPosToStarterZone(fallback, 0.9);
+      }
+    }
     fallback.y = Math.max(0.2, getArchipelagoGroundY(fallback.x, fallback.z));
     return fallback;
   }
@@ -15433,7 +15700,17 @@ export class RpgWorldEngine {
       const altAboveGround = active.pos.y - groundS.groundY;
 
       if (this.planeMode === 'flying') {
-        if (groundS.isLandOrBridge && groundS.groundY >= 0.05 && altAboveGround <= 6.5) {
+        const starterLandAllowed =
+          this.otherIslandsUnlocked || isAllowedStarterWorldPos(active.pos.x, active.pos.z);
+        if (!starterLandAllowed && groundS.isLandOrBridge) {
+          soundEngine.playNo();
+          this.showBanner(
+            '🔒 Area ini berada di luar wilayah Desa Sapaan! Terbangkan pesawat kembali ke Desa Sapaan atau Pangkalan Garuda Selatan untuk mendarat.',
+            3.2,
+          );
+          return;
+        }
+        if (starterLandAllowed && groundS.isLandOrBridge && groundS.groundY >= 0.05 && altAboveGround <= 6.5) {
           // Smooth auto-flare touchdown right onto the island!
           active.pos.y = groundS.groundY;
           active.vy = 0;
@@ -16085,17 +16362,27 @@ export class RpgWorldEngine {
         pl.gearExtend = THREE.MathUtils.damp(pl.gearExtend, gearReady ? 1 : 0, 7.5, dt);
 
         if (sUnder.isLandOrBridge && sUnder.groundY >= 0.05 && pl.pos.y <= sUnder.groundY + 0.35 && pl.vy <= 1.2) {
-          pl.pos.y = sUnder.groundY;
-          pl.vy = 0;
-          pl.pitch = 0;
-          pl.roll = 0;
-          pl.gearExtend = 1;
-          pl.speed = Math.min(pl.speed, 16);
-          this.planeMode = 'taxi';
-          soundEngine.playPlaneLand();
-          this.spawnBurst(pl.pos.x, pl.pos.y + 0.35, pl.pos.z, 0xe2e8f0, 14);
-          this.showBanner('🛬 Berhasil mendarat! Tekan Turun (E) atau lanjut melaju di darat.', 2.6);
-          this.pushHud(true);
+          if (!this.otherIslandsUnlocked && !isAllowedStarterWorldPos(pl.pos.x, pl.pos.z)) {
+            clampFlightPosToStarterZone(pl.pos);
+            pl.pos.y = Math.max(pl.pos.y, sUnder.groundY + 1.8);
+            pl.vy = Math.max(pl.vy, 5.2);
+            this.showBanner(
+              '🔒 Pulau & jembatan ini masih terkunci! Kemudikan pesawat kembali ke Desa Sapaan atau Pangkalan Garuda Selatan.',
+              3.0,
+            );
+          } else {
+            pl.pos.y = sUnder.groundY;
+            pl.vy = 0;
+            pl.pitch = 0;
+            pl.roll = 0;
+            pl.gearExtend = 1;
+            pl.speed = Math.min(pl.speed, 16);
+            this.planeMode = 'taxi';
+            soundEngine.playPlaneLand();
+            this.spawnBurst(pl.pos.x, pl.pos.y + 0.35, pl.pos.z, 0xe2e8f0, 14);
+            this.showBanner('🛬 Berhasil mendarat! Tekan Turun (E) atau lanjut melaju di darat.', 2.6);
+            this.pushHud(true);
+          }
         } else if (!sUnder.isLandOrBridge && pl.pos.y < 1.3 && pl.vy < 0) {
           // Sea skimming safety hydro-lift so plane never sinks into the ocean
           pl.vy = 2.8;
@@ -18095,6 +18382,7 @@ export class RpgWorldEngine {
       );
       return;
     }
+    this.forceResetActiveVehicles();
     if (this.worldMode !== 'overworld') {
       this.exitDungeon();
     }
@@ -18102,6 +18390,9 @@ export class RpgWorldEngine {
     if (!z) return;
     const target = { x: z.x - 1.5, z: z.z + 5.0 };
     constrainToWalkableArchipelago(target, 0.8);
+    if (!this.otherIslandsUnlocked && !isAllowedStarterWorldPos(target.x, target.z)) {
+      clampPosToStarterZone(target, 0.85);
+    }
     const ty = getArchipelagoGroundY(target.x, target.z);
     this.heroPos.set(target.x, ty, target.z);
     this.heroVel.set(0, 0, 0);
@@ -32902,6 +33193,24 @@ export class RpgWorldEngine {
             this.heroPos.y += this.heroVelY * dt;
           }
         }
+        if (
+          !this.otherIslandsUnlocked &&
+          !isAllowedStarterWorldPos(this.heroPos.x, this.heroPos.z)
+        ) {
+          if (isLockedAirbasePos(this.heroPos.x, this.heroPos.z, 2.5)) {
+            this.heroPos.x = prevHeroX;
+            this.heroPos.z = prevHeroZ;
+          }
+          clampPosToStarterZone(this.heroPos, 0.72);
+          this.heroVel.x = 0;
+          this.heroVel.z = 0;
+          this.tapMoveTarget = null;
+          this.triggerLockedBorderPrompt(
+            'locked_bridge',
+            'hutan_satwa',
+            '🔒 Laut & pulau di luar Desa Sapaan masih terkunci sebelum dibeli!',
+          );
+        }
       } else {
         const shoreOrLeap = wasSwimming || this.swimLeapTimer > 0;
         const bridgeLedgeCatch =
@@ -40023,6 +40332,14 @@ export class RpgWorldEngine {
       if (this.worldMode === 'overworld') {
         const pt = { x, z };
         constrainToWalkableArchipelago(pt, 0.72);
+        if (!this.otherIslandsUnlocked && !isAllowedStarterWorldPos(pt.x, pt.z)) {
+          this.triggerLockedBorderPrompt(
+            'locked_bridge',
+            getZoneForPosition(pt.x, pt.z),
+            '🔒 Lokasi tersebut berada di pulau terkunci sebelum pembelian misi lanjutan!',
+          );
+          return;
+        }
         this.tapMoveTarget = new THREE.Vector3(pt.x, getArchipelagoGroundY(pt.x, pt.z), pt.z);
       } else {
         const vb = this.worldMode === 'dungeon' ? this.getDungeonHalfBound() - 1.0 : 17.5;
@@ -40037,12 +40354,20 @@ export class RpgWorldEngine {
       let best: { x: number; z: number; name: string; d: number } | null = null;
       for (const m of this.getActiveMonsters()) {
         if (!m.alive) continue;
+        if (
+          this.worldMode === 'overworld' &&
+          !this.otherIslandsUnlocked &&
+          !isAllowedStarterWorldPos(m.x, m.z)
+        ) {
+          continue;
+        }
         const d = Math.hypot(m.x - this.heroPos.x, m.z - this.heroPos.z);
         if (!best || d < best.d) best = { x: m.x, z: m.z, name: m.name, d };
       }
       if (this.worldMode === 'overworld') {
         for (const s of this.shooters) {
           if (!s.alive) continue;
+          if (!this.otherIslandsUnlocked && !isAllowedStarterWorldPos(s.x, s.z)) continue;
           const d = Math.hypot(s.x - this.heroPos.x, s.z - this.heroPos.z);
           if (!best || d < best.d) best = { x: s.x, z: s.z, name: 'Penembak', d };
         }
@@ -40062,6 +40387,7 @@ export class RpgWorldEngine {
       if (this.worldMode === 'overworld') {
         for (const [id, npc] of this.npcs.entries()) {
           if (!this.isNpcOnDuty(npc.shift)) continue;
+          if (!this.otherIslandsUnlocked && !isAllowedStarterWorldPos(npc.x, npc.z)) continue;
           const d = Math.hypot(npc.x - this.heroPos.x, npc.z - this.heroPos.z);
           const def = getZoneNpcById(id);
           if (!best || d < best.d) best = { x: npc.x, z: npc.z, name: def?.name || 'Penjaga', d };
@@ -40095,6 +40421,10 @@ export class RpgWorldEngine {
 
     if (target === 'portal') {
       if (this.worldMode === 'overworld') {
+        if (!this.otherIslandsUnlocked) {
+          this.enterAcademy();
+          return;
+        }
         moveTo(
           this.portalRig.root.position.x,
           this.portalRig.root.position.z + 2.5,
@@ -40185,6 +40515,9 @@ export class RpgWorldEngine {
     const fz = -Math.cos(this.cameraYaw);
     let bestInView: { x: number; z: number; label: string; score: number } | null = null;
     const consider = (x: number, z: number, label: string) => {
+      if (this.worldMode === 'overworld' && !this.otherIslandsUnlocked && !isAllowedStarterWorldPos(x, z)) {
+        return;
+      }
       const dx = x - this.heroPos.x;
       const dz = z - this.heroPos.z;
       const d = Math.hypot(dx, dz);
@@ -40213,7 +40546,9 @@ export class RpgWorldEngine {
           'Pakaian Renang',
         );
       }
-      consider(this.portalRig.root.position.x, this.portalRig.root.position.z + 2.5, 'Portal Istana IELTS');
+      if (this.otherIslandsUnlocked) {
+        consider(this.portalRig.root.position.x, this.portalRig.root.position.z + 2.5, 'Portal Istana IELTS');
+      }
       for (const [id, npc] of this.npcs.entries()) {
         const def = getZoneNpcById(id);
         consider(npc.x, npc.z, def?.name || 'NPC');

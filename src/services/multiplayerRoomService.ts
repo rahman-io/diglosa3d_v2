@@ -448,38 +448,57 @@ export async function joinRoomByCode(params: {
   const memberPath = `${ROOMS_COLLECTION}/${roomId}/members/${user.uid}`;
   const displayName = sanitizeDisplayName(params.displayName, user.displayName || 'Petualang');
 
-  let alreadyMember: MultiplayerMemberDoc | null = null;
+  let txResult: { room: MultiplayerRoomDoc; spawnIndex: number } | null = null;
   try {
-    const myMemberSnap = await getDoc(memberRef);
-    if (myMemberSnap.exists()) {
-      alreadyMember = myMemberSnap.data() as MultiplayerMemberDoc;
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, memberPath);
-  }
-
-  let joinedRoom: MultiplayerRoomDoc | null = null;
-  try {
-    joinedRoom = await runTransaction(db, async (tx) => {
-      const snap = await tx.get(roomRef);
+    txResult = await runTransaction(db, async (tx) => {
+      const [snap, myMemberSnap] = await Promise.all([tx.get(roomRef), tx.get(memberRef)]);
       if (!snap.exists()) {
         throw new Error(`Room dengan kode "${cleanCode}" tidak ditemukan.`);
       }
       const data = snap.data() as MultiplayerRoomDoc;
+      const alreadyMember = myMemberSnap.exists()
+        ? (myMemberSnap.data() as MultiplayerMemberDoc)
+        : null;
       if (!alreadyMember && data.memberCount >= data.maxPlayers) {
         throw new Error(`Room sudah penuh (${data.memberCount}/${data.maxPlayers} pemain).`);
       }
 
       const nextCount = alreadyMember ? data.memberCount : data.memberCount + 1;
+      const spawnIndex = alreadyMember
+        ? alreadyMember.spawnIndex
+        : pickDeterministicSpawnIndex(user.uid, nextCount);
       if (!alreadyMember) {
         tx.update(roomRef, {
           memberCount: nextCount,
           updatedAt: serverTimestamp(),
         });
+        tx.set(memberRef, {
+          uid: user.uid,
+          roomId,
+          displayName,
+          characterId: params.characterId,
+          spawnIndex,
+          isHost: data.hostUid === user.uid,
+          online: true,
+          joinedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.update(memberRef, {
+          displayName,
+          characterId: params.characterId,
+          spawnIndex,
+          isHost: data.hostUid === user.uid,
+          online: true,
+          updatedAt: serverTimestamp(),
+        });
       }
       return {
-        ...data,
-        memberCount: nextCount,
+        room: {
+          ...data,
+          memberCount: nextCount,
+        },
+        spawnIndex,
       };
     });
   } catch (error) {
@@ -491,38 +510,10 @@ export async function joinRoomByCode(params: {
     ) {
       throw error;
     }
-    handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    handleFirestoreError(error, OperationType.WRITE, `${roomPath} / ${memberPath}`);
   }
-
-  const spawnIndex = alreadyMember
-    ? alreadyMember.spawnIndex
-    : pickDeterministicSpawnIndex(user.uid, joinedRoom.memberCount);
-  try {
-    if (alreadyMember) {
-      await updateDoc(memberRef, {
-        displayName,
-        characterId: params.characterId,
-        spawnIndex,
-        isHost: joinedRoom.hostUid === user.uid,
-        online: true,
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await setDoc(memberRef, {
-        uid: user.uid,
-        roomId,
-        displayName,
-        characterId: params.characterId,
-        spawnIndex,
-        isHost: joinedRoom.hostUid === user.uid,
-        online: true,
-        joinedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, memberPath);
-  }
+  const joinedRoom = txResult.room;
+  const spawnIndex = txResult.spawnIndex;
 
   await cleanupStaleUserRoomArtifacts(roomId, user.uid);
   const roomMeta = await readLatestRoomMeta(roomId);
@@ -583,52 +574,51 @@ export async function findOrCreatePublicRoom(params: {
     try {
       const roomRef = doc(db, ROOMS_COLLECTION, cand.roomId);
       const memberRef = doc(db, ROOMS_COLLECTION, cand.roomId, 'members', user.uid);
-      const myMemberSnap = await getDoc(memberRef);
-      const already = myMemberSnap.exists()
-        ? (myMemberSnap.data() as MultiplayerMemberDoc)
-        : null;
 
-      const joined = await runTransaction(db, async (tx) => {
-        const snap = await tx.get(roomRef);
+      const txRes = await runTransaction(db, async (tx) => {
+        const [snap, myMemberSnap] = await Promise.all([tx.get(roomRef), tx.get(memberRef)]);
         if (!snap.exists()) return null;
         const latest = snap.data() as MultiplayerRoomDoc;
+        const already = myMemberSnap.exists()
+          ? (myMemberSnap.data() as MultiplayerMemberDoc)
+          : null;
         if (!already && latest.memberCount >= latest.maxPlayers) return null;
         const nextCount = already ? latest.memberCount : latest.memberCount + 1;
+        const spawnIndex = already
+          ? already.spawnIndex
+          : pickDeterministicSpawnIndex(user.uid, nextCount);
         if (!already) {
           tx.update(roomRef, {
             memberCount: nextCount,
             updatedAt: serverTimestamp(),
           });
+          tx.set(memberRef, {
+            uid: user.uid,
+            roomId: cand.roomId,
+            displayName,
+            characterId: params.characterId,
+            spawnIndex,
+            isHost: latest.hostUid === user.uid,
+            online: true,
+            joinedAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          tx.update(memberRef, {
+            displayName,
+            characterId: params.characterId,
+            spawnIndex,
+            isHost: latest.hostUid === user.uid,
+            online: true,
+            updatedAt: serverTimestamp(),
+          });
         }
-        return { ...latest, memberCount: nextCount };
+        return { room: { ...latest, memberCount: nextCount }, spawnIndex };
       });
-      if (!joined) continue;
+      if (!txRes) continue;
+      const joined = txRes.room;
+      const spawnIndex = txRes.spawnIndex;
 
-      const spawnIndex = already
-        ? already.spawnIndex
-        : pickDeterministicSpawnIndex(user.uid, joined.memberCount);
-      if (already) {
-        await updateDoc(memberRef, {
-          displayName,
-          characterId: params.characterId,
-          spawnIndex,
-          isHost: joined.hostUid === user.uid,
-          online: true,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await setDoc(memberRef, {
-          uid: user.uid,
-          roomId: cand.roomId,
-          displayName,
-          characterId: params.characterId,
-          spawnIndex,
-          isHost: joined.hostUid === user.uid,
-          online: true,
-          joinedAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
       await cleanupStaleUserRoomArtifacts(cand.roomId, user.uid);
       const roomMeta = await readLatestRoomMeta(cand.roomId);
       saveLastActiveRoomSession(user.uid, cand.roomId, joined.code, 'public');
@@ -842,38 +832,57 @@ export async function rejoinRoomById(params: {
   const memberPath = `${ROOMS_COLLECTION}/${roomId}/members/${user.uid}`;
   const displayName = sanitizeDisplayName(params.displayName, user.displayName || 'Petualang');
 
-  let alreadyMember: MultiplayerMemberDoc | null = null;
+  let txRes: { room: MultiplayerRoomDoc; spawnIndex: number } | null = null;
   try {
-    const myMemberSnap = await getDoc(memberRef);
-    if (myMemberSnap.exists()) {
-      alreadyMember = myMemberSnap.data() as MultiplayerMemberDoc;
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, memberPath);
-  }
-
-  let joinedRoom: MultiplayerRoomDoc | null = null;
-  try {
-    joinedRoom = await runTransaction(db, async (tx) => {
-      const snap = await tx.get(roomRef);
+    txRes = await runTransaction(db, async (tx) => {
+      const [snap, myMemberSnap] = await Promise.all([tx.get(roomRef), tx.get(memberRef)]);
       if (!snap.exists()) {
         clearLastActiveRoomSession();
         throw new Error('Room sebelumnya sudah ditutup atau selesai.');
       }
       const data = snap.data() as MultiplayerRoomDoc;
+      const alreadyMember = myMemberSnap.exists()
+        ? (myMemberSnap.data() as MultiplayerMemberDoc)
+        : null;
       if (!alreadyMember && data.memberCount >= data.maxPlayers) {
         throw new Error(`Room sudah penuh (${data.memberCount}/${data.maxPlayers} pemain).`);
       }
       const nextCount = alreadyMember ? data.memberCount : data.memberCount + 1;
+      const spawnIndex = alreadyMember
+        ? alreadyMember.spawnIndex
+        : pickDeterministicSpawnIndex(user.uid, nextCount);
       if (!alreadyMember) {
         tx.update(roomRef, {
           memberCount: nextCount,
           updatedAt: serverTimestamp(),
         });
+        tx.set(memberRef, {
+          uid: user.uid,
+          roomId,
+          displayName,
+          characterId: params.characterId,
+          spawnIndex,
+          isHost: data.hostUid === user.uid,
+          online: true,
+          joinedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.update(memberRef, {
+          displayName,
+          characterId: params.characterId,
+          spawnIndex,
+          isHost: data.hostUid === user.uid,
+          online: true,
+          updatedAt: serverTimestamp(),
+        });
       }
       return {
-        ...data,
-        memberCount: nextCount,
+        room: {
+          ...data,
+          memberCount: nextCount,
+        },
+        spawnIndex,
       };
     });
   } catch (error) {
@@ -885,38 +894,10 @@ export async function rejoinRoomById(params: {
     ) {
       throw error;
     }
-    handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    handleFirestoreError(error, OperationType.WRITE, `${roomPath} / ${memberPath}`);
   }
-
-  const spawnIndex = alreadyMember
-    ? alreadyMember.spawnIndex
-    : pickDeterministicSpawnIndex(user.uid, joinedRoom.memberCount);
-  try {
-    if (alreadyMember) {
-      await updateDoc(memberRef, {
-        displayName,
-        characterId: params.characterId,
-        spawnIndex,
-        isHost: joinedRoom.hostUid === user.uid,
-        online: true,
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await setDoc(memberRef, {
-        uid: user.uid,
-        roomId,
-        displayName,
-        characterId: params.characterId,
-        spawnIndex,
-        isHost: joinedRoom.hostUid === user.uid,
-        online: true,
-        joinedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, memberPath);
-  }
+  const joinedRoom = txRes.room;
+  const spawnIndex = txRes.spawnIndex;
 
   await cleanupStaleUserRoomArtifacts(roomId, user.uid);
   const roomMeta = await readLatestRoomMeta(roomId);
@@ -1084,9 +1065,14 @@ export async function claimHostAndRemoveDeadHost(
       }
     }
 
+    const myMemberRef = doc(db, ROOMS_COLLECTION, roomId, 'members', user.uid);
     const claimed = await runTransaction(db, async (tx) => {
-      const snap = await tx.get(roomRef);
-      if (!snap.exists()) return false;
+      const [snap, myMemSnap, deadMemSnap] = await Promise.all([
+        tx.get(roomRef),
+        tx.get(myMemberRef),
+        tx.get(deadHostMemberRef),
+      ]);
+      if (!snap.exists() || !myMemSnap.exists()) return false;
       const data = snap.data() as MultiplayerRoomDoc;
       if (data.hostUid !== deadHostUid) return false;
       if (data.memberCount < 2) return false;
@@ -1096,16 +1082,18 @@ export async function claimHostAndRemoveDeadHost(
         memberCount: data.memberCount - 1,
         updatedAt: serverTimestamp(),
       });
+      tx.update(myMemberRef, {
+        isHost: true,
+        updatedAt: serverTimestamp(),
+      });
+      if (deadMemSnap.exists()) {
+        tx.delete(deadHostMemberRef);
+      }
       return true;
     });
     if (!claimed) return false;
 
-    await deleteDoc(deadHostMemberRef).catch(() => undefined);
     await deleteDoc(doc(db, ROOMS_COLLECTION, roomId, 'states', deadHostUid)).catch(() => undefined);
-    await updateDoc(doc(db, ROOMS_COLLECTION, roomId, 'members', user.uid), {
-      isHost: true,
-      updatedAt: serverTimestamp(),
-    }).catch(() => undefined);
     return true;
   } catch {
     return false;
@@ -1185,20 +1173,14 @@ export async function leaveMultiplayerRoom(
   const myMemberRef = doc(db, ROOMS_COLLECTION, roomId, 'members', user.uid);
   const myStateRef = doc(db, ROOMS_COLLECTION, roomId, 'states', user.uid);
 
-  // Clean up my member & state docs first (ignore if already removed)
-  try {
-    await Promise.all([
-      deleteDoc(myMemberRef).catch(() => undefined),
-      deleteDoc(myStateRef).catch(() => undefined),
-    ]);
-  } catch {
-    // ignore
-  }
+  // Clean up my live state while my member doc still exists (required by member-gated rules)
+  await deleteDoc(myStateRef).catch(() => undefined);
 
   try {
     const roomSnap = await getDoc(roomRef);
     if (!roomSnap.exists()) {
       await deleteUserMessagesAndSignals(roomId, user.uid, false);
+      await deleteDoc(myMemberRef).catch(() => undefined);
       return;
     }
     const roomData = roomSnap.data() as MultiplayerRoomDoc;
@@ -1217,15 +1199,20 @@ export async function leaveMultiplayerRoom(
     const activePeerSet = Array.isArray(activePeerUids) ? new Set(activePeerUids) : null;
 
     if (remaining.length === 0) {
-      // No remaining members in Firestore -> close and clean up the empty room
       await deleteUserMessagesAndSignals(roomId, user.uid, false);
       if (roomData.hostUid === user.uid) {
-        await deleteDoc(roomRef).catch(() => undefined);
+        await runTransaction(db, async (tx) => {
+          const [rSnap, mSnap] = await Promise.all([tx.get(roomRef), tx.get(myMemberRef)]);
+          if (mSnap.exists()) tx.delete(myMemberRef);
+          if (rSnap.exists() && (rSnap.data() as MultiplayerRoomDoc).hostUid === user.uid) {
+            tx.delete(roomRef);
+          }
+        }).catch(() => undefined);
       } else if (roomData.memberCount >= 2) {
         try {
           const claimed = await runTransaction(db, async (tx) => {
-            const snap = await tx.get(roomRef);
-            if (!snap.exists()) return false;
+            const [snap, mSnap] = await Promise.all([tx.get(roomRef), tx.get(myMemberRef)]);
+            if (!snap.exists() || !mSnap.exists()) return false;
             const latest = snap.data() as MultiplayerRoomDoc;
             if (latest.memberCount < 2) return false;
             tx.update(roomRef, {
@@ -1237,37 +1224,61 @@ export async function leaveMultiplayerRoom(
             return true;
           });
           if (claimed) {
-            await deleteDoc(roomRef).catch(() => undefined);
+            await runTransaction(db, async (tx) => {
+              const [rSnap, mSnap] = await Promise.all([tx.get(roomRef), tx.get(myMemberRef)]);
+              if (mSnap.exists()) tx.delete(myMemberRef);
+              if (rSnap.exists() && (rSnap.data() as MultiplayerRoomDoc).hostUid === user.uid) {
+                tx.delete(roomRef);
+              }
+            }).catch(() => undefined);
+          } else {
+            await deleteDoc(myMemberRef).catch(() => undefined);
           }
         } catch {
-          // ignore
+          await deleteDoc(myMemberRef).catch(() => undefined);
         }
+      } else {
+        await deleteDoc(myMemberRef).catch(() => undefined);
       }
       return;
     }
 
     if (roomData.hostUid === user.uid) {
-      // Migrate Host cleanly to a remaining member (prefer P2P-active peer, otherwise any Cloud Relay member)
+      // Migrate Host cleanly to a remaining member while preserving room meta
       await deleteUserMessagesAndSignals(roomId, user.uid, true);
       const nextHost =
         (activePeerSet ? remaining.find((m) => activePeerSet.has(m.uid)) : undefined) ?? remaining[0];
       const nextCount = Math.max(1, remaining.length);
-      await updateDoc(roomRef, {
-        hostUid: nextHost.uid,
-        hostName: sanitizeDisplayName(nextHost.displayName, 'Host'),
-        memberCount: nextCount,
-        updatedAt: serverTimestamp(),
+      await runTransaction(db, async (tx) => {
+        const [rSnap, mSnap] = await Promise.all([tx.get(roomRef), tx.get(myMemberRef)]);
+        if (mSnap.exists()) tx.delete(myMemberRef);
+        if (rSnap.exists() && (rSnap.data() as MultiplayerRoomDoc).hostUid === user.uid) {
+          tx.update(roomRef, {
+            hostUid: nextHost.uid,
+            hostName: sanitizeDisplayName(nextHost.displayName, 'Host'),
+            memberCount: nextCount,
+            updatedAt: serverTimestamp(),
+          });
+        }
       });
     } else {
       await deleteUserMessagesAndSignals(roomId, user.uid, false);
-      const nextCount = Math.max(1, roomData.memberCount - 1);
-      await updateDoc(roomRef, {
-        memberCount: nextCount,
-        updatedAt: serverTimestamp(),
+      await runTransaction(db, async (tx) => {
+        const [rSnap, mSnap] = await Promise.all([tx.get(roomRef), tx.get(myMemberRef)]);
+        if (!mSnap.exists()) return;
+        tx.delete(myMemberRef);
+        if (rSnap.exists()) {
+          const latest = rSnap.data() as MultiplayerRoomDoc;
+          tx.update(roomRef, {
+            memberCount: Math.max(1, latest.memberCount - 1),
+            updatedAt: serverTimestamp(),
+          });
+        }
       });
     }
   } catch {
     // Best-effort cleanup on leave
+    await deleteDoc(myMemberRef).catch(() => undefined);
   }
 }
 
@@ -1582,36 +1593,39 @@ export function subscribePlayerLiveStates(
           sc?: number;
           updatedAt?: unknown;
         };
-        if (!d.uid || d.uid === myUid) return;
+        if (!d.uid || d.uid !== docSnap.id || d.uid === myUid) return;
         const updatedAtMs = getTimestampMs(d.updatedAt);
         // Allow up to 10 minutes tolerance for device clock skew across continents
         if (updatedAtMs > 0 && now - updatedAtMs > 10 * 60 * 1000) return;
 
         const cleanName = (d.displayName || 'Teman').slice(0, 32);
         const charId = (d.characterId || 'hoot_emerald') as CharacterPresetId;
-        const worldMode = d.worldMode || 'overworld';
-        const hpVal = typeof d.hp === 'number' ? d.hp : 5;
-        const mhpVal = typeof d.mhp === 'number' ? d.mhp : 5;
-        const zoneLabel = typeof d.zn === 'string' && d.zn ? d.zn : 'Kepulauan';
+        const worldMode =
+          d.worldMode === 'dungeon' || d.worldMode === 'academy' || d.worldMode === 'ocean'
+            ? d.worldMode
+            : 'overworld';
+        const hpVal = Math.round(clampNum(typeof d.hp === 'number' ? d.hp : 5, 0, 20, 5));
+        const mhpVal = Math.round(clampNum(typeof d.mhp === 'number' ? d.mhp : 5, 1, 20, 5));
+        const zoneLabel = typeof d.zn === 'string' && d.zn ? d.zn.slice(0, 60) : 'Kepulauan';
 
         out.push({
           uid: d.uid,
           displayName: cleanName,
           characterId: charId,
           worldMode,
-          x: typeof d.x === 'number' && Number.isFinite(d.x) ? d.x : -6,
-          y: typeof d.y === 'number' && Number.isFinite(d.y) ? d.y : 2.6,
-          z: typeof d.z === 'number' && Number.isFinite(d.z) ? d.z : 126,
-          yaw: typeof d.yaw === 'number' && Number.isFinite(d.yaw) ? d.yaw : 0,
-          speed: typeof d.spd === 'number' && Number.isFinite(d.spd) ? d.spd : 0,
+          x: clampNum(typeof d.x === 'number' ? d.x : -6, -1000, 1000, -6),
+          y: clampNum(typeof d.y === 'number' ? d.y : 2.6, -200, 500, 2.6),
+          z: clampNum(typeof d.z === 'number' ? d.z : 126, -1000, 1000, 126),
+          yaw: clampNum(typeof d.yaw === 'number' ? d.yaw : 0, -100, 100, 0),
+          speed: clampNum(typeof d.spd === 'number' ? d.spd : 0, 0, 120, 0),
           walkCycle: 0,
           onGround: Boolean(d.og),
           isSwimming: Boolean(d.sw),
           activeWeapon: d.wp || 'ketapel',
           weaponOwned: Boolean(d.wo),
           aimPitch: 0,
-          hp: typeof d.hp === 'number' ? d.hp : undefined,
-          maxHp: typeof d.mhp === 'number' ? d.mhp : undefined,
+          hp: typeof d.hp === 'number' ? hpVal : undefined,
+          maxHp: typeof d.mhp === 'number' ? mhpVal : undefined,
           inChallenge: typeof d.ic === 'boolean' ? d.ic : undefined,
           zoneName: zoneLabel,
           updatedAtMs: updatedAtMs || now,
@@ -1621,12 +1635,12 @@ export function subscribePlayerLiveStates(
           uid: d.uid,
           displayName: cleanName,
           characterId: charId,
-          kills: typeof d.kl === 'number' ? d.kl : 0,
-          assists: typeof d.as === 'number' ? d.as : 0,
-          helps: typeof d.hl === 'number' ? d.hl : 0,
-          challenges: typeof d.chc === 'number' ? d.chc : 0,
-          zonesCleared: typeof d.zc === 'number' ? d.zc : 0,
-          personalScore: typeof d.sc === 'number' ? d.sc : 0,
+          kills: Math.round(clampNum(typeof d.kl === 'number' ? d.kl : 0, 0, 100000, 0)),
+          assists: Math.round(clampNum(typeof d.as === 'number' ? d.as : 0, 0, 100000, 0)),
+          helps: Math.round(clampNum(typeof d.hl === 'number' ? d.hl : 0, 0, 100000, 0)),
+          challenges: Math.round(clampNum(typeof d.chc === 'number' ? d.chc : 0, 0, 100000, 0)),
+          zonesCleared: Math.round(clampNum(typeof d.zc === 'number' ? d.zc : 0, 0, 100, 0)),
+          personalScore: Math.round(clampNum(typeof d.sc === 'number' ? d.sc : 0, 0, 99999999, 0)),
           hp: hpVal,
           maxHp: mhpVal,
           worldMode,

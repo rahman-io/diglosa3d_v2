@@ -30,6 +30,16 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isRoomMember(roomId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
+    }
+
+    function isRoomMemberAfter(roomId) {
+      return isSignedIn() &&
+        existsAfter(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
+    }
+
     function isValidUserProgress(data) {
       return data.keys().hasAll([
           'uid',
@@ -411,11 +421,20 @@ service cloud.firestore {
               'updatedAt'
             ]) &&
             (
-              incoming().memberCount == existing().memberCount + 1 ||
-              incoming().memberCount == existing().memberCount - 1
+              (
+                incoming().memberCount == existing().memberCount + 1 &&
+                !isRoomMember(roomId) &&
+                isRoomMemberAfter(roomId)
+              ) ||
+              (
+                incoming().memberCount == existing().memberCount - 1 &&
+                isRoomMember(roomId) &&
+                !isRoomMemberAfter(roomId)
+              )
             )
           ) ||
           (
+            isRoomMember(roomId) &&
             incoming().hostUid == request.auth.uid &&
             incoming().status == existing().status &&
             incoming().difficulty == existing().difficulty &&
@@ -433,7 +452,10 @@ service cloud.firestore {
         existing().hostUid == request.auth.uid;
 
       match /members/{memberId} {
-        allow get: if isValidId(roomId) && isValidId(memberId) && isVerified();
+        allow get: if isValidId(roomId) &&
+          isValidId(memberId) &&
+          isVerified() &&
+          (isOwner(memberId) || isRoomMember(roomId));
         allow list: if isVerified() &&
           resource.data.roomId == roomId &&
           request.query.limit <= 10;
@@ -443,6 +465,7 @@ service cloud.firestore {
           isOwner(memberId) &&
           exists(/databases/$(database)/documents/rooms/$(roomId)) &&
           isValidMultiplayerMember(incoming(), roomId, memberId) &&
+          incoming().isHost == (get(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == request.auth.uid) &&
           incoming().joinedAt == request.time &&
           incoming().updatedAt == request.time;
         allow update: if isValidId(roomId) &&
@@ -451,6 +474,7 @@ service cloud.firestore {
           isOwner(memberId) &&
           exists(/databases/$(database)/documents/rooms/$(roomId)) &&
           isValidMultiplayerMember(incoming(), roomId, memberId) &&
+          incoming().isHost == (getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == request.auth.uid) &&
           incoming().uid == existing().uid &&
           incoming().roomId == existing().roomId &&
           incoming().joinedAt == existing().joinedAt &&
@@ -479,6 +503,7 @@ service cloud.firestore {
         allow get: if isValidId(roomId) &&
           isValidId(signalId) &&
           isVerified() &&
+          isRoomMember(roomId) &&
           (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
         allow list: if isVerified() &&
           resource.data.roomId == roomId &&
@@ -487,8 +512,10 @@ service cloud.firestore {
         allow create: if isValidId(roomId) &&
           isValidId(signalId) &&
           isVerified() &&
+          isRoomMember(roomId) &&
           exists(/databases/$(database)/documents/rooms/$(roomId)) &&
           isValidWebRtcSignal(incoming(), roomId) &&
+          exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(incoming().toUid)) &&
           incoming().fromUid == request.auth.uid &&
           incoming().createdAt == request.time;
         allow update: if false;
@@ -499,13 +526,17 @@ service cloud.firestore {
       }
 
       match /messages/{messageId} {
-        allow get: if isValidId(roomId) && isValidId(messageId) && isVerified();
+        allow get: if isValidId(roomId) &&
+          isValidId(messageId) &&
+          isVerified() &&
+          isRoomMember(roomId);
         allow list: if isVerified() &&
           resource.data.roomId == roomId &&
           request.query.limit <= 30;
         allow create: if isValidId(roomId) &&
           isValidId(messageId) &&
           isVerified() &&
+          isRoomMember(roomId) &&
           exists(/databases/$(database)/documents/rooms/$(roomId)) &&
           isValidRoomChatMessage(incoming(), roomId) &&
           incoming().senderUid == request.auth.uid &&
@@ -518,7 +549,10 @@ service cloud.firestore {
       }
 
       match /states/{stateId} {
-        allow get: if isValidId(roomId) && isValidId(stateId) && isVerified();
+        allow get: if isValidId(roomId) &&
+          isValidId(stateId) &&
+          isVerified() &&
+          isRoomMember(roomId);
         allow list: if isVerified() &&
           resource.data.roomId == roomId &&
           request.query.limit <= 10;
@@ -526,6 +560,7 @@ service cloud.firestore {
           isValidId(stateId) &&
           isVerified() &&
           isOwner(stateId) &&
+          isRoomMember(roomId) &&
           isValidPlayerLiveState(incoming(), roomId, stateId) &&
           incoming().updatedAt == request.time &&
           exists(/databases/$(database)/documents/rooms/$(roomId));
@@ -533,6 +568,7 @@ service cloud.firestore {
           isValidId(stateId) &&
           isVerified() &&
           isOwner(stateId) &&
+          isRoomMember(roomId) &&
           isValidPlayerLiveState(incoming(), roomId, stateId) &&
           incoming().uid == existing().uid &&
           incoming().roomId == existing().roomId &&
@@ -576,13 +612,17 @@ service cloud.firestore {
       }
 
       match /events/{eventId} {
-        allow get: if isValidId(roomId) && isValidId(eventId) && isVerified();
+        allow get: if isValidId(roomId) &&
+          isValidId(eventId) &&
+          isVerified() &&
+          isRoomMember(roomId);
         allow list: if isVerified() &&
           resource.data.roomId == roomId &&
           request.query.limit <= 30;
         allow create: if isValidId(roomId) &&
           isValidId(eventId) &&
           isVerified() &&
+          isRoomMember(roomId) &&
           exists(/databases/$(database)/documents/rooms/$(roomId)) &&
           isValidRoomRelayEvent(incoming(), roomId) &&
           incoming().fromUid == request.auth.uid &&

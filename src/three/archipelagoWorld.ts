@@ -236,6 +236,7 @@ export function clampPosToStarterZone(pos: { x: number; z: number }, margin = 0.
 export function isAllowedStarterFlightPos(x: number, z: number): boolean {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
   if (z < 56.5) return false;
+  if (isOnLockedNorthBridgeEntry(x, z)) return false;
   if (isLockedAirbasePos(x, z, 14)) return false;
   for (let i = 0; i < ISLAND_DISKS.length; i++) {
     const d = ISLAND_DISKS[i];
@@ -253,6 +254,15 @@ export function clampFlightPosToStarterZone(pos: { x: number; z: number }): bool
   let clamped = false;
   if (pos.z < 58.0) {
     pos.z = 58.0;
+    clamped = true;
+  }
+  if (isOnLockedNorthBridgeEntry(pos.x, pos.z)) {
+    pos.z = Math.max(pos.z, 62.2);
+    clamped = true;
+  }
+  if (isLockedAirbasePos(pos.x, pos.z, 14)) {
+    pos.x = STARTER_DESA_CENTER_X;
+    pos.z = 134;
     clamped = true;
   }
   for (let i = 0; i < ISLAND_DISKS.length; i++) {
@@ -286,6 +296,10 @@ export function clampFlightPosToStarterZone(pos: { x: number; z: number }): bool
   }
   if (pos.z < 58.0) {
     pos.z = 58.0;
+    clamped = true;
+  }
+  if (isOnLockedNorthBridgeEntry(pos.x, pos.z)) {
+    pos.z = Math.max(pos.z, 62.2);
     clamped = true;
   }
   return clamped;

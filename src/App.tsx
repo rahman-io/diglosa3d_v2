@@ -867,6 +867,7 @@ function DiglosaRpgApp() {
         },
       });
       engine.setLocalAppearance(characterId, playerName);
+      engine.setAccountUid(user?.uid ?? null);
       engine.setBackgroundIdle(
         showAssetDownloader || !authChecked || !Boolean(user && user.emailVerified),
       );
@@ -932,6 +933,7 @@ function DiglosaRpgApp() {
         setPlayerName(accountName);
         saveAccountPlayerName(accountName, nextUser.uid);
         engineRef.current?.setLocalAppearance(accountChar, accountName);
+        engineRef.current?.setAccountUid(nextUser.uid);
 
         if (typeof navigator !== 'undefined' && !navigator.onLine) return;
         try {
@@ -958,6 +960,7 @@ function DiglosaRpgApp() {
           // first time player or offline
         }
       } else {
+        engineRef.current?.setAccountUid(null);
         setUserProfile(null);
       }
     });
@@ -1399,7 +1402,9 @@ function DiglosaRpgApp() {
       const engine = engineRef.current;
       if (engine) {
         engine.setLocalAppearance(characterId, playerName);
+        engine.setAccountUid(user?.uid ?? null);
         engine.setMultiplayerActive(true, user?.uid);
+        engine.setMultiplayerHostUid(room.hostUid);
         engine.setMultiplayerRole(room.hostUid === user?.uid, false);
         engine.setAwaitingRejoinSync(isRejoin);
         engine.startNewGame(hud.settings.aimMode, room.difficulty, {
@@ -1595,10 +1600,12 @@ function DiglosaRpgApp() {
       },
       onWorldEvent: (fromUid, pkt) => {
         if (pkt.t === 'stats') {
-          setTeamStatsMap((prev) => ({
-            ...prev,
-            [pkt.st.uid]: pkt.st,
-          }));
+          if (pkt.st && pkt.st.uid === fromUid) {
+            setTeamStatsMap((prev) => ({
+              ...prev,
+              [fromUid]: pkt.st,
+            }));
+          }
           return;
         }
         engineRef.current?.handleMultiplayerPacket(fromUid, pkt, activeUid);
@@ -1967,8 +1974,9 @@ function DiglosaRpgApp() {
   // Sync authoritative Host/Client role into 3D engine (works over both P2P & Cloud Relay)
   const hasActiveTeammates = p2pStats.connectedPeers > 0 || roomMembers.length > 1;
   useEffect(() => {
+    engineRef.current?.setMultiplayerHostUid(activeRoom?.hostUid ?? null);
     engineRef.current?.setMultiplayerRole(isHostInRoom, hasActiveTeammates);
-  }, [isHostInRoom, hasActiveTeammates, isMultiplayerPlaying]);
+  }, [activeRoom?.hostUid, isHostInRoom, hasActiveTeammates, isMultiplayerPlaying]);
 
   // Host world clock/wave/monster sync (~4 Hz movement + 1.8s P2P world snapshot + 6.5s Cloud Relay clock) & 1 Hz Team Stats
   useEffect(() => {
@@ -3125,9 +3133,9 @@ function DiglosaRpgApp() {
             engineRef.current?.dismissLockedBorderPrompt();
           }
         }}
-        onUnlocked={() => {
+        onUnlocked={(proof) => {
           setPaywallModal(null);
-          engineRef.current?.unlockOtherIslands();
+          engineRef.current?.unlockOtherIslands(proof);
         }}
         onClose={() => {
           setPaywallModal(null);

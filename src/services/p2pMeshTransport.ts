@@ -5,12 +5,25 @@ import {
   P2pReliableMessage,
   RemotePlayerState,
   RoomChatMessage,
+  WeaponId,
   WebRtcSignalDoc,
 } from '../types/game';
 import {
   sendWebRtcSignal,
   subscribeIncomingSignals,
 } from './multiplayerRoomService';
+
+const ALLOWED_WEAPONS: ReadonlySet<WeaponId> = new Set([
+  'ketapel',
+  'kerikil',
+  'emas',
+  'saus',
+  'biji',
+  'kertas',
+  'jarum',
+  'kristal',
+  'harpun',
+]);
 
 function buildRtcIceConfig(): RTCConfiguration {
   const iceServers: RTCIceServer[] = [
@@ -285,13 +298,33 @@ export class P2pMeshTransport {
   public ingestFallbackStates(states: RemotePlayerState[]): void {
     if (this.disposed) return;
     const seenUids = new Set<string>();
+    const hasMemberRoster = this.memberMeta.size > 0;
     for (const st of states) {
       if (!st.uid || st.uid === this.myUid) continue;
+      if (hasMemberRoster && !this.memberMeta.has(st.uid)) continue;
       seenUids.add(st.uid);
       const prevFallback = this.fallbackStates.get(st.uid);
       const prevP2p = this.remoteStates.get(st.uid);
+      const worldMode =
+        st.worldMode === 'dungeon' || st.worldMode === 'academy' || st.worldMode === 'ocean'
+          ? st.worldMode
+          : 'overworld';
       this.fallbackStates.set(st.uid, {
         ...st,
+        worldMode,
+        x: Number.isFinite(st.x) ? Math.min(1000, Math.max(-1000, st.x)) : -6,
+        y: Number.isFinite(st.y) ? Math.min(500, Math.max(-200, st.y)) : 2.6,
+        z: Number.isFinite(st.z) ? Math.min(1000, Math.max(-1000, st.z)) : 126,
+        yaw: Number.isFinite(st.yaw) ? Math.min(100, Math.max(-100, st.yaw)) : 0,
+        speed: Number.isFinite(st.speed) ? Math.min(120, Math.max(0, st.speed)) : 0,
+        hp:
+          typeof st.hp === 'number' && Number.isFinite(st.hp)
+            ? Math.min(20, Math.max(0, Math.round(st.hp)))
+            : undefined,
+        maxHp:
+          typeof st.maxHp === 'number' && Number.isFinite(st.maxHp)
+            ? Math.min(20, Math.max(1, Math.round(st.maxHp)))
+            : undefined,
         speaking: prevP2p?.speaking ?? prevFallback?.speaking ?? false,
         lastChatText: prevP2p?.lastChatText ?? prevFallback?.lastChatText,
         lastChatAt: prevP2p?.lastChatAt ?? prevFallback?.lastChatAt,
@@ -1111,12 +1144,24 @@ export class P2pMeshTransport {
       this.emitConnectionStats();
     };
     dc.onmessage = (ev) => {
-      if (typeof ev.data !== 'string' || this.disposed || slot.closing || this.peers.get(slot.uid) !== slot) return;
+      if (
+        typeof ev.data !== 'string' ||
+        ev.data.length > 65536 ||
+        this.disposed ||
+        slot.closing ||
+        this.peers.get(slot.uid) !== slot
+      ) {
+        return;
+      }
+      if (this.memberMeta.size > 0 && !this.memberMeta.has(slot.uid)) {
+        return;
+      }
       try {
         const parsed = JSON.parse(ev.data) as
           | LocalPlayerSyncPacket
           | { t: 'chat'; id?: string; nm?: string; tx?: string }
           | P2pReliableMessage;
+        if (!parsed || typeof parsed !== 'object' || typeof parsed.t !== 'string') return;
         if (parsed.t === 'leave') {
           this.handlePeerDeparture(slot.uid, parsed.nm, 'left');
           return;
@@ -1131,26 +1176,42 @@ export class P2pMeshTransport {
           this.departedPeers.delete(slot.uid);
           this.everHadLiveState.add(slot.uid);
           const cleanName = (parsed.nm || meta?.displayName || 'Teman').slice(0, 32);
+          const worldMode =
+            parsed.w === 'dungeon' || parsed.w === 'academy' || parsed.w === 'ocean'
+              ? parsed.w
+              : 'overworld';
+          const safeHp =
+            typeof parsed.hp === 'number' && Number.isFinite(parsed.hp)
+              ? Math.min(20, Math.max(0, Math.round(parsed.hp)))
+              : prev?.hp;
+          const safeMaxHp =
+            typeof parsed.mhp === 'number' && Number.isFinite(parsed.mhp)
+              ? Math.min(20, Math.max(1, Math.round(parsed.mhp)))
+              : prev?.maxHp;
           this.remoteStates.set(slot.uid, {
             uid: slot.uid,
             displayName: cleanName,
             characterId: (parsed.ch || meta?.characterId || 'hoot_emerald') as CharacterPresetId,
-            worldMode: parsed.w || 'overworld',
-            x: Number.isFinite(parsed.x) ? parsed.x : -6,
-            y: Number.isFinite(parsed.y) ? parsed.y : 2.6,
-            z: Number.isFinite(parsed.z) ? parsed.z : 126,
-            yaw: Number.isFinite(parsed.yaw) ? parsed.yaw : 0,
-            speed: Number.isFinite(parsed.spd) ? parsed.spd : 0,
+            worldMode,
+            x: Number.isFinite(parsed.x) ? Math.min(1000, Math.max(-1000, parsed.x)) : -6,
+            y: Number.isFinite(parsed.y) ? Math.min(500, Math.max(-200, parsed.y)) : 2.6,
+            z: Number.isFinite(parsed.z) ? Math.min(1000, Math.max(-1000, parsed.z)) : 126,
+            yaw: Number.isFinite(parsed.yaw) ? Math.min(100, Math.max(-100, parsed.yaw)) : 0,
+            speed: Number.isFinite(parsed.spd) ? Math.min(120, Math.max(0, parsed.spd)) : 0,
             walkCycle: Number.isFinite(parsed.wc) ? parsed.wc : 0,
             onGround: Boolean(parsed.og),
             isSwimming: Boolean(parsed.sw),
-            activeWeapon: parsed.wp || 'ketapel',
+            activeWeapon:
+              typeof parsed.wp === 'string' && ALLOWED_WEAPONS.has(parsed.wp as WeaponId)
+                ? (parsed.wp as WeaponId)
+                : 'ketapel',
             weaponOwned: Boolean(parsed.wo),
-            aimPitch: Number.isFinite(parsed.ap) ? parsed.ap : 0,
-            hp: typeof parsed.hp === 'number' ? parsed.hp : prev?.hp,
-            maxHp: typeof parsed.mhp === 'number' ? parsed.mhp : prev?.maxHp,
+            aimPitch: Number.isFinite(parsed.ap) ? Math.min(2, Math.max(-2, parsed.ap)) : 0,
+            hp: safeHp,
+            maxHp: safeMaxHp,
             inChallenge: typeof parsed.ic === 'boolean' ? parsed.ic : prev?.inChallenge,
-            zoneName: typeof parsed.zn === 'string' ? parsed.zn : prev?.zoneName,
+            zoneName:
+              typeof parsed.zn === 'string' ? parsed.zn.slice(0, 60) : prev?.zoneName,
             speaking: slot.speaking,
             lastChatText: prev?.lastChatText,
             lastChatAt: prev?.lastChatAt,
@@ -1180,6 +1241,22 @@ export class P2pMeshTransport {
             createdAtMs: Date.now(),
             source: 'p2p',
           });
+        } else if (parsed.t === 'stats') {
+          if (!parsed.st || typeof parsed.st !== 'object') return;
+          const clampedStats = {
+            ...parsed.st,
+            uid: slot.uid,
+            displayName: (parsed.st.displayName || this.memberMeta.get(slot.uid)?.displayName || 'Teman').slice(0, 40),
+            kills: Math.min(100000, Math.max(0, Math.round(Number(parsed.st.kills) || 0))),
+            assists: Math.min(100000, Math.max(0, Math.round(Number(parsed.st.assists) || 0))),
+            helps: Math.min(100000, Math.max(0, Math.round(Number(parsed.st.helps) || 0))),
+            challenges: Math.min(100000, Math.max(0, Math.round(Number(parsed.st.challenges) || 0))),
+            zonesCleared: Math.min(100, Math.max(0, Math.round(Number(parsed.st.zonesCleared) || 0))),
+            personalScore: Math.min(99999999, Math.max(0, Math.round(Number(parsed.st.personalScore) || 0))),
+            hp: Math.min(20, Math.max(0, Math.round(Number(parsed.st.hp) || 0))),
+            maxHp: Math.min(20, Math.max(1, Math.round(Number(parsed.st.maxHp) || 5))),
+          };
+          this.callbacks.onWorldEvent?.(slot.uid, { t: 'stats', st: clampedStats });
         } else if (
           parsed.t === 'wsync' ||
           parsed.t === 'msync' ||
@@ -1188,7 +1265,7 @@ export class P2pMeshTransport {
           parsed.t === 'shot' ||
           parsed.t === 'heal' ||
           parsed.t === 'prog' ||
-          parsed.t === 'stats' ||
+          parsed.t === 'clock' ||
           parsed.t === 'wreq'
         ) {
           this.callbacks.onWorldEvent?.(slot.uid, parsed);
