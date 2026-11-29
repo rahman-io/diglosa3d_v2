@@ -3069,7 +3069,8 @@ function DiglosaRpgApp() {
               hud.storyDialog?.kind !== 'prologue' &&
               hud.storyDialog?.kind !== 'owl_depart' &&
               hud.storyDialog?.kind !== 'village_ambush' &&
-              hud.storyDialog?.kind !== 'village_rescue_escort') ||
+              hud.storyDialog?.kind !== 'village_rescue_escort' &&
+              hud.storyDialog?.kind !== 'village_school_escort') ||
             hud.phase === 'battle' ||
             hud.phase === 'learning' ||
             hud.phase === 'dialogue' ||
@@ -3188,6 +3189,12 @@ function DiglosaRpgApp() {
             onHutanSatwaChoice={(continueNow) =>
               engineRef.current?.resolveHutanSatwaRefugeeChoice(continueNow)
             }
+            onVillageRescueChoice={(choice) =>
+              engineRef.current?.resolveVillageRescueChoice(choice)
+            }
+            onVillagePostSchoolChoice={(goToGuardian) =>
+              engineRef.current?.resolveVillagePostSchoolChoice(goToGuardian)
+            }
           />
         )}
 
@@ -3260,7 +3267,7 @@ function DiglosaRpgApp() {
             onClose={() => {
               soundEngine.stopSpeech();
               setDesaSchoolOpen(false);
-              engineRef.current?.setPhase('playing');
+              engineRef.current?.handleDesaSchoolClosed();
             }}
           />
         )}

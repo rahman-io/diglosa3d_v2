@@ -18,6 +18,8 @@ interface StoryOverlayModalProps {
   onSkip: () => void;
   onDefeatChoice: (returnToZone: boolean) => void;
   onHutanSatwaChoice?: (continueMission: boolean) => void;
+  onVillageRescueChoice?: (choice: 'guardian' | 'school') => void;
+  onVillagePostSchoolChoice?: (goToGuardian: boolean) => void;
 }
 
 const StorybookPrologueBox: React.FC<{
@@ -271,6 +273,8 @@ export const StoryOverlayModal: React.FC<StoryOverlayModalProps> = ({
   onSkip,
   onDefeatChoice,
   onHutanSatwaChoice,
+  onVillageRescueChoice,
+  onVillagePostSchoolChoice,
 }) => {
   if (!story) return null;
 
@@ -338,7 +342,11 @@ export const StoryOverlayModal: React.FC<StoryOverlayModalProps> = ({
     );
   }
 
-  if (story.kind === 'village_rescue_escort' || (story.kind === 'dungeon_reunion_exit' && story.step === 0)) {
+  if (
+    story.kind === 'village_rescue_escort' ||
+    story.kind === 'village_school_escort' ||
+    (story.kind === 'dungeon_reunion_exit' && story.step === 0)
+  ) {
     return (
       <>
         {projectedLabels && projectedLabels.length > 0 && (
@@ -603,7 +611,8 @@ export const StoryOverlayModal: React.FC<StoryOverlayModalProps> = ({
 
   const canSkip =
     story.kind === 'opening' ||
-    story.kind === 'village_rescue_talk' ||
+    (story.kind === 'village_rescue_talk' && !story.awaitingChoice) ||
+    story.kind === 'village_school_intro' ||
     story.kind === 'dungeon_intro' ||
     story.kind === 'dungeon_prison_torment' ||
     story.kind === 'dungeon_door_guide' ||
@@ -714,6 +723,28 @@ export const StoryOverlayModal: React.FC<StoryOverlayModalProps> = ({
           <span>Istirahat dulu</span>
         </RpgPillButton>
       </>
+    ) : story.kind === 'village_rescue_talk' && story.awaitingChoice ? (
+      <>
+        <RpgPillButton variant="green" size="sm" onClick={() => onVillageRescueChoice?.('guardian')}>
+          <Compass className="h-3.5 w-3.5 shrink-0" />
+          <span>Ke Penjaga Pulau dan Lawan Monster</span>
+        </RpgPillButton>
+        <RpgPillButton variant="cream" size="sm" onClick={() => onVillageRescueChoice?.('school')}>
+          <BookOpen className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+          <span>Belajar Dulu Bersama Ibu Guru</span>
+        </RpgPillButton>
+      </>
+    ) : story.kind === 'village_school_post_study' && story.awaitingChoice ? (
+      <>
+        <RpgPillButton variant="green" size="sm" onClick={() => onVillagePostSchoolChoice?.(true)}>
+          <Compass className="h-3.5 w-3.5 shrink-0" />
+          <span>Antar ke Penjaga Pulau</span>
+        </RpgPillButton>
+        <RpgPillButton variant="cream" size="sm" onClick={() => onVillagePostSchoolChoice?.(false)}>
+          <BookOpen className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+          <span>Tetap di Desa Dulu</span>
+        </RpgPillButton>
+      </>
     ) : story.kind === 'hutan_satwa_refugee' && story.awaitingChoice ? (
       <>
         <RpgPillButton variant="green" size="sm" onClick={() => onHutanSatwaChoice?.(true)}>
@@ -739,7 +770,9 @@ export const StoryOverlayModal: React.FC<StoryOverlayModalProps> = ({
         story.kind === 'dungeon_ribbon_reunion' ||
         story.kind === 'island_liberation' ||
         story.kind === 'hutan_satwa_refugee' ||
-        story.kind === 'desa_school_invite') &&
+        story.kind === 'desa_school_invite' ||
+        story.kind === 'village_school_intro' ||
+        story.kind === 'village_school_post_study') &&
         projectedLabels &&
         projectedLabels.length > 0 && (
         <div className="pointer-events-none fixed inset-0 z-30 overflow-hidden">

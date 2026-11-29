@@ -1412,7 +1412,15 @@ export class RpgWorldEngine {
     active: boolean;
     inCutscene: boolean;
     resolved: boolean;
-    stage: 'ambush' | 'rescue_talk' | 'escort' | 'awaiting_guardian_talk' | 'walking_home';
+    stage:
+      | 'ambush'
+      | 'rescue_talk'
+      | 'escort'
+      | 'school_escort'
+      | 'school_talk'
+      | 'awaiting_school_finish'
+      | 'awaiting_guardian_talk'
+      | 'walking_home';
     timer: number;
     talkMidX?: number;
     talkMidZ?: number;
@@ -8835,21 +8843,22 @@ export class RpgWorldEngine {
     }
 
     if (this.storyDialog.kind === 'village_rescue_talk') {
+      if (this.storyDialog.awaitingChoice) return;
       const nextStep = this.storyDialog.step + 1;
       if (nextStep === 1) {
         this.storyDialog = {
           kind: 'village_rescue_talk',
           step: 1,
           maxStep: 2,
-          speakerName: 'Laras & Bagas (Warga Desa)',
-          speakerRole: 'Petunjuk & Arah ke Penjaga Pulau',
+          speakerName: 'Laras dan Bagas, Warga Desa',
+          speakerRole: 'Petunjuk Menuju Penjaga Pulau',
           speakerKind: 'villagers',
           villagerArchetypes: ['florist_girl', 'farmer_boy'],
           speakerSide: 'npc',
           textEn:
-            'Since the dark fog spread across the archipelago, everyone hid indoors and the village doors lost their greeting words! Come with us now so we can lead you straight to the Desa Sapaan Island Guardian!',
+            'Since the dark fog spread across the archipelago, everyone hid indoors and the village doors lost their greeting words. We are ready to guide you to meet the Desa Sapaan Island Guardian right away.',
           textId:
-            'Sejak kabut pekat menyelimuti pulau ini, semua warga sembunyi di dalam rumah dan pintu-pintu kehilangan kata sapaannya! Ayo ikut kami sekarang agar kami bisa mengantarmu langsung menemui Penjaga Pulau Desa Sapaan!',
+            'Sejak kabut pekat menyelimuti pulau ini, semua warga sembunyi di dalam rumah dan semua pintu kehilangan kata sapaannya. Kami siap mengantarmu menemui Penjaga Pulau Desa Sapaan untuk menghadapi para monster.',
           accentColor: '#f59e0b',
         };
         soundEngine.playPick();
@@ -8859,26 +8868,64 @@ export class RpgWorldEngine {
           kind: 'village_rescue_talk',
           step: 2,
           maxStep: 2,
-          speakerName: pName,
-          speakerRole: 'Penjelajah Nusantara Kata',
-          speakerKind: 'hero',
-          speakerSide: 'hero',
+          speakerName: 'Laras dan Bagas, Warga Desa',
+          speakerRole: 'Pilihan Langkah Berikutnya',
+          speakerKind: 'villagers',
+          villagerArchetypes: ['florist_girl', 'farmer_boy'],
+          speakerSide: 'npc',
+          awaitingChoice: true,
           textEn:
-            'I am glad you two are safe! I will rescue our kidnapped neighbor and free every island. Lead the way to the Island Guardian!',
+            'Would you like to go straight to the Island Guardian to fight the monsters now, or visit Sekolah Desa Sapaan first so we can introduce you to Ibu Guru Ratna for guidance before battle?',
           textId:
-            'Syukurlah kalian selamat! Aku pasti menemukan warga yang diculik itu dan membebaskan seluruh pulau. Ayo antarkan aku menemui Penjaga Pulau sekarang!',
+            'Apakah kamu ingin langsung menuju Penjaga Pulau untuk melawan para monster sekarang, atau belajar terlebih dahulu di Sekolah Desa Sapaan supaya kami bisa mengantarmu dibimbing Ibu Guru Ratna sebelum bertarung?',
           accentColor: '#10b981',
         };
         soundEngine.playPick();
         this.pushHud(true);
-      } else {
-        this.startVillageRescueEscort();
       }
       return;
     }
 
     if (this.storyDialog.kind === 'village_rescue_escort') {
       this.finishVillageRescueEscort();
+      return;
+    }
+
+    if (this.storyDialog.kind === 'village_school_escort') {
+      this.finishVillageSchoolEscort();
+      return;
+    }
+
+    if (this.storyDialog.kind === 'village_school_intro') {
+      const nextStep = this.storyDialog.step + 1;
+      if (nextStep === 1) {
+        this.storyDialog = {
+          kind: 'village_school_intro',
+          step: 1,
+          maxStep: 1,
+          speakerName: 'Ibu Guru Ratna',
+          speakerRole: 'Guru Sekolah Desa Sapaan',
+          speakerKind: 'villagers',
+          villagerArchetypes: ['school_teacher'],
+          speakerSide: 'npc',
+          textEn:
+            'Welcome to Sekolah Desa Sapaan, brave adventurer. I will gladly guide you through every word, meaning, and practice challenge so you are ready to defeat those monsters. Let us begin your lesson right now.',
+          textId:
+            'Selamat datang di Sekolah Desa Sapaan, petualang pemberani. Dengan senang hati Ibu akan membimbingmu mempelajari kosakata, arti, serta latihan tantangannya supaya kamu siap melawan para monster itu. Mari kita mulai belajar sekarang.',
+          accentColor: '#10b981',
+        };
+        soundEngine.playPick();
+        this.pushHud(true);
+      } else {
+        this.finishVillageSchoolIntroAndOpenSchool();
+      }
+      return;
+    }
+
+    if (this.storyDialog.kind === 'village_school_post_study') {
+      if (!this.storyDialog.awaitingChoice) {
+        this.resolveVillagePostSchoolChoice(true);
+      }
       return;
     }
 
@@ -9417,9 +9464,31 @@ export class RpgWorldEngine {
     } else if (this.storyDialog.kind === 'village_ambush') {
       this.finishVillageAmbushCutscene();
     } else if (this.storyDialog.kind === 'village_rescue_talk') {
-      this.startVillageRescueEscort();
+      if (this.storyDialog.step < 2) {
+        this.storyDialog = {
+          kind: 'village_rescue_talk',
+          step: 2,
+          maxStep: 2,
+          speakerName: 'Laras dan Bagas, Warga Desa',
+          speakerRole: 'Pilihan Langkah Berikutnya',
+          speakerKind: 'villagers',
+          villagerArchetypes: ['florist_girl', 'farmer_boy'],
+          speakerSide: 'npc',
+          awaitingChoice: true,
+          textEn:
+            'Would you like to go straight to the Island Guardian to fight the monsters now, or visit Sekolah Desa Sapaan first so we can introduce you to Ibu Guru Ratna for guidance before battle?',
+          textId:
+            'Apakah kamu ingin langsung menuju Penjaga Pulau untuk melawan para monster sekarang, atau belajar terlebih dahulu di Sekolah Desa Sapaan supaya kami bisa mengantarmu dibimbing Ibu Guru Ratna sebelum bertarung?',
+          accentColor: '#10b981',
+        };
+        this.pushHud(true);
+      }
     } else if (this.storyDialog.kind === 'village_rescue_escort') {
       this.finishVillageRescueEscort();
+    } else if (this.storyDialog.kind === 'village_school_escort') {
+      this.finishVillageSchoolEscort();
+    } else if (this.storyDialog.kind === 'village_school_intro') {
+      this.finishVillageSchoolIntroAndOpenSchool();
     } else if (this.storyDialog.kind === 'dungeon_prison_torment') {
       this.skipPreBossPrisonTormentFilm();
     } else if (this.storyDialog.kind === 'dungeon_door_guide') {
@@ -11969,20 +12038,29 @@ export class RpgWorldEngine {
       kind: 'village_rescue_talk',
       step: 0,
       maxStep: 2,
-      speakerName: 'Laras & Bagas (Warga Desa)',
-      speakerRole: 'Warga Desa Sapaan · Terselamatkan',
+      speakerName: 'Laras dan Bagas, Warga Desa',
+      speakerRole: 'Warga Desa Sapaan yang Terselamatkan',
       speakerKind: 'villagers',
       villagerArchetypes: ['florist_girl', 'farmer_boy'],
       speakerSide: 'npc',
       textEn:
         `Thank you so much, ${pName}! You saved our lives! It happened so fast when a giant flying monster swooped down, snatched one villager into the sky until he vanished in the mist, and those monsters chased us here!`,
       textId:
-        `Terima kasih banyak, ${pName}! Kau menyelamatkan nyawa kami! Tadi mengerikan sekali karena monster terbang besar tiba-tiba menyambar satu warga kami ke langit hingga lenyap ditelan kabut, lalu monster-monster darat itu mengejar kami!`,
+        `Terima kasih banyak, ${pName}! Kau menyelamatkan nyawa kami! Tadi mengerikan sekali karena monster terbang besar tiba-tiba menyambar satu warga kami ke langit hingga lenyap ditelan kabut, lalu para monster darat itu mengejar kami!`,
       accentColor: '#10b981',
     };
 
     this.saveProgress();
     this.pushHud(true);
+  }
+
+  public resolveVillageRescueChoice(choice: 'guardian' | 'school'): void {
+    if (this.storyDialog?.kind !== 'village_rescue_talk') return;
+    if (choice === 'school') {
+      this.startVillageSchoolEscort();
+      return;
+    }
+    this.startVillageRescueEscort();
   }
 
   private startVillageRescueEscort(): void {
@@ -12008,13 +12086,254 @@ export class RpgWorldEngine {
     this.storyDialog = {
       kind: 'village_rescue_escort',
       step: 0,
-      speakerName: 'Laras & Bagas (Memandu Jalan)',
+      speakerName: 'Laras dan Bagas Sedang Memandu Jalan',
       speakerRole: 'Menuju Penjaga Pulau Desa Sapaan',
       textEn: 'Follow the villagers to the Desa Sapaan Island Guardian!',
-      textId: 'Kedua warga sedang mengantarmu menemui Penjaga Pulau Desa Sapaan di dekat gerbang gua...',
+      textId: 'Kedua warga sedang mengantarmu menemui Penjaga Pulau Desa Sapaan di dekat gerbang gua.',
       accentColor: '#10b981',
     };
     soundEngine.playDoor();
+    this.pushHud(true);
+  }
+
+  private startVillageSchoolEscort(): void {
+    const amb = this.villageAmbushState;
+    if (!amb || !amb.active) {
+      this.openDesaSchoolFromNpc();
+      return;
+    }
+    amb.stage = 'school_escort';
+    amb.timer = 0;
+    const survivors = amb.npcs.filter((n) => n.role === 'survivor' && n.alive);
+    survivors.forEach((n, idx) => {
+      n.shoutLive =
+        idx === 0
+          ? '🏫 Ikuti kami menuju Sekolah Desa Sapaan!'
+          : '👩‍🏫 Ayo kita temui Ibu Guru Ratna dahulu!';
+    });
+    this.phase = 'story';
+    this.storyTimer = 0;
+    this.heldKeys.clear();
+    this.applyCameraVisibilityAndControls();
+    this.storyDialog = {
+      kind: 'village_school_escort',
+      step: 0,
+      speakerName: 'Laras dan Bagas Sedang Memandu Jalan',
+      speakerRole: 'Menuju Sekolah Desa Sapaan',
+      textEn: 'Follow the villagers to Sekolah Desa Sapaan to meet Ibu Guru Ratna.',
+      textId: 'Kedua warga sedang memandumu berjalan menuju Sekolah Desa Sapaan untuk menemui Ibu Guru Ratna.',
+      accentColor: '#10b981',
+    };
+    soundEngine.playDoor();
+    this.pushHud(true);
+  }
+
+  private finishVillageSchoolEscort(): void {
+    const amb = this.villageAmbushState;
+    const tx = DESA_SCHOOL_ANCHOR.teacherX;
+    const tz = DESA_SCHOOL_ANCHOR.teacherZ;
+    const heroStandX = tx - 2.8;
+    const heroStandZ = tz;
+    const heroStandY = getArchipelagoGroundY(heroStandX, heroStandZ);
+
+    this.heroPos.set(heroStandX, heroStandY, heroStandZ);
+    this.heroVel.set(0, 0, 0);
+    this.heroVelY = 0;
+    this.heroOnGround = true;
+    this.heroYaw = Math.atan2(tx - heroStandX, tz - heroStandZ);
+    this.hero.root.position.copy(this.heroPos);
+    this.hero.body.rotation.y = this.heroYaw;
+    this.savedOverworldHeroPos.copy(this.heroPos);
+
+    if (this.schoolTeacherRig) {
+      this.schoolTeacherRig.root.rotation.y = Math.atan2(heroStandX - tx, heroStandZ - tz);
+    }
+
+    if (amb && amb.active) {
+      amb.stage = 'school_talk';
+      amb.resolved = false;
+      amb.timer = 0;
+      const survivors = amb.npcs.filter((n) => n.role === 'survivor' && n.alive);
+      const waitCoords: Array<[number, number]> = [
+        [tx - 3.4, tz - 1.55],
+        [tx - 3.4, tz + 1.55],
+      ];
+      survivors.forEach((n, idx) => {
+        const [wx, wz] = waitCoords[idx] ?? [tx - 3.4, tz];
+        n.x = wx;
+        n.z = wz;
+        n.y = getArchipelagoGroundY(wx, wz);
+        n.yaw = Math.atan2(tx - wx, tz - wz);
+        n.actor.root.position.set(n.x, n.y, n.z);
+        n.actor.root.rotation.y = n.yaw;
+        n.shoutLive =
+          idx === 0
+            ? '👩‍🏫 Ini Sekolah Desa Sapaan!'
+            : '📚 Ibu Guru Ratna siap membimbingmu!';
+      });
+    }
+
+    this.heldKeys.clear();
+    this.leftFireHeld = false;
+    this.hudFireHeld = false;
+    this.phase = 'story';
+    this.storyTimer = 0;
+    this.applyCameraVisibilityAndControls();
+    this.updateSideAngleDialogueCamera(
+      this.heroPos.x,
+      this.heroPos.y,
+      this.heroPos.z,
+      tx,
+      getArchipelagoGroundY(tx, tz),
+      tz,
+      1 / 60,
+      true,
+    );
+
+    this.storyDialog = {
+      kind: 'village_school_intro',
+      step: 0,
+      maxStep: 1,
+      speakerName: 'Laras dan Bagas di Hadapan Ibu Guru',
+      speakerRole: 'Memperkenalkanmu kepada Ibu Guru Ratna',
+      speakerKind: 'villagers',
+      villagerArchetypes: ['florist_girl', 'farmer_boy'],
+      speakerSide: 'npc',
+      textEn:
+        'Excuse us, Ibu Guru Ratna. This hero just saved us from the monsters, yet would like your guidance and lessons first so they are ready to defeat every monster across the island.',
+      textId:
+        'Permisi, Ibu Guru Ratna. Pahlawan ini baru saja menyelamatkan kami dari serangan monster, tetapi beliau butuh bimbingan serta pelajaran dari Ibu terlebih dahulu agar lebih siap melawan para monster itu.',
+      accentColor: '#10b981',
+    };
+    soundEngine.playPick();
+    this.pushHud(true);
+  }
+
+  private finishVillageSchoolIntroAndOpenSchool(): void {
+    const amb = this.villageAmbushState;
+    if (amb && amb.active) {
+      amb.stage = 'awaiting_school_finish';
+      amb.timer = 0;
+      const survivors = amb.npcs.filter((n) => n.role === 'survivor' && n.alive);
+      survivors.forEach((n, idx) => {
+        n.shoutLive =
+          idx === 0
+            ? '📖 Semangat belajar bersama Ibu Guru!'
+            : '⏳ Kami tunggu di luar sekolah ya!';
+      });
+    }
+    this.storyDialog = null;
+    this.openDesaSchoolFromNpc();
+  }
+
+  public handleDesaSchoolClosed(): void {
+    const amb = this.villageAmbushState;
+    if (amb && amb.active && amb.stage === 'awaiting_school_finish') {
+      const tx = DESA_SCHOOL_ANCHOR.teacherX;
+      const tz = DESA_SCHOOL_ANCHOR.teacherZ;
+      const survivors = amb.npcs.filter((n) => n.role === 'survivor' && n.alive);
+      let sumX = 0;
+      let sumZ = 0;
+      const talkOffsets: Array<[number, number]> = [
+        [tx - 2.6, tz - 1.35],
+        [tx - 2.6, tz + 1.35],
+      ];
+      survivors.forEach((n, idx) => {
+        const [wx, wz] = talkOffsets[idx] ?? [tx - 2.6, tz];
+        n.x = wx;
+        n.z = wz;
+        n.y = getArchipelagoGroundY(wx, wz);
+        n.yaw = Math.atan2(this.heroPos.x - wx, this.heroPos.z - wz);
+        n.actor.root.position.set(n.x, n.y, n.z);
+        n.actor.root.rotation.y = n.yaw;
+        n.shoutLive = idx === 0 ? '✨ Sudah siap melawan monster?' : '🛡️ Penjaga Pulau menunggumu!';
+        sumX += n.x;
+        sumZ += n.z;
+      });
+      const midX = survivors.length > 0 ? sumX / survivors.length : tx;
+      const midZ = survivors.length > 0 ? sumZ / survivors.length : tz;
+      amb.talkMidX = midX;
+      amb.talkMidZ = midZ;
+      this.heroYaw = Math.atan2(midX - this.heroPos.x, midZ - this.heroPos.z);
+      this.hero.body.rotation.y = this.heroYaw;
+      this.phase = 'story';
+      this.storyTimer = 0;
+      this.heldKeys.clear();
+      this.applyCameraVisibilityAndControls();
+      this.updateSideAngleDialogueCamera(
+        this.heroPos.x,
+        this.heroPos.y,
+        this.heroPos.z,
+        midX,
+        getArchipelagoGroundY(midX, midZ),
+        midZ,
+        1 / 60,
+        true,
+      );
+      this.storyDialog = {
+        kind: 'village_school_post_study',
+        step: 0,
+        maxStep: 0,
+        speakerName: 'Laras dan Bagas, Warga Desa',
+        speakerRole: 'Melanjutkan Langkah Setelah Belajar',
+        speakerKind: 'villagers',
+        villagerArchetypes: ['florist_girl', 'farmer_boy'],
+        speakerSide: 'npc',
+        awaitingChoice: true,
+        textEn:
+          'You did great studying with Ibu Guru Ratna. Are you ready for us to guide you to the Island Guardian to fight the monsters now, or do you want to stay in the village a little longer?',
+        textId:
+          'Hebat sekali kamu sudah belajar bersama Ibu Guru Ratna. Apakah sekarang kamu siap kami antar menuju Penjaga Pulau untuk melawan para monster, atau ingin berkeliling di desa terlebih dahulu?',
+        accentColor: '#10b981',
+      };
+      soundEngine.playPick();
+      this.pushHud(true);
+      return;
+    }
+    this.setPhase('playing');
+  }
+
+  public resolveVillagePostSchoolChoice(goToGuardian: boolean): void {
+    if (this.storyDialog?.kind !== 'village_school_post_study') return;
+    if (goToGuardian) {
+      this.startVillageRescueEscort();
+      return;
+    }
+    const amb = this.villageAmbushState;
+    const activeGuardian = getActiveZoneNpcDef('desa_sapaan', this.getCurrentDayPhase() === 'malam');
+    const guardianSpot = OVERWORLD_ANCHORS.npcs.npc_tetua;
+    if (amb && amb.active) {
+      amb.stage = 'awaiting_guardian_talk';
+      amb.resolved = false;
+      amb.timer = 0;
+      const survivors = amb.npcs.filter((n) => n.role === 'survivor' && n.alive);
+      const waitCoords: Array<[number, number]> = [
+        [guardianSpot.x - 4.3, guardianSpot.z - 1.55],
+        [guardianSpot.x - 4.3, guardianSpot.z + 1.55],
+      ];
+      survivors.forEach((n, idx) => {
+        const [wx, wz] = waitCoords[idx] ?? [guardianSpot.x - 4.3, guardianSpot.z];
+        n.x = wx;
+        n.z = wz;
+        n.y = getArchipelagoGroundY(wx, wz);
+        n.yaw = Math.atan2(guardianSpot.x - wx, guardianSpot.z - wz);
+        n.actor.root.position.set(n.x, n.y, n.z);
+        n.actor.root.rotation.y = n.yaw;
+        n.shoutLive =
+          idx === 0
+            ? `👉 Kami tunggu di dekat ${activeGuardian.name} ya!`
+            : '💬 Temui Penjaga Pulau kapan saja kamu siap!';
+      });
+    }
+    this.storyDialog = null;
+    this.phase = 'playing';
+    this.applyCameraVisibilityAndControls();
+    this.snapCameraBehindHero();
+    this.showBanner(
+      `Kamu bebas berlatih lagi bersama Ibu Guru Ratna atau menjelajah desa, lalu temui ${activeGuardian.name} kapan saja kamu siap.`,
+      6.0,
+    );
+    this.saveProgress();
     this.pushHud(true);
   }
 
@@ -24192,16 +24511,31 @@ export class RpgWorldEngine {
         continue;
       }
 
-      if (amb.stage === 'rescue_talk') {
+      if (
+        amb.stage === 'rescue_talk' ||
+        amb.stage === 'school_talk' ||
+        amb.stage === 'awaiting_school_finish'
+      ) {
         anySurvivorAlive = true;
         n.y = getArchipelagoGroundY(n.x, n.z);
-        n.yaw = Math.atan2(this.heroPos.x - n.x, this.heroPos.z - n.z);
+        const lookAtX =
+          amb.stage === 'school_talk' && this.storyDialog?.step === 1
+            ? DESA_SCHOOL_ANCHOR.teacherX
+            : this.heroPos.x;
+        const lookAtZ =
+          amb.stage === 'school_talk' && this.storyDialog?.step === 1
+            ? DESA_SCHOOL_ANCHOR.teacherZ
+            : this.heroPos.z;
+        n.yaw = Math.atan2(lookAtX - n.x, lookAtZ - n.z);
         n.actor.root.position.set(n.x, n.y, n.z);
         n.actor.root.rotation.y = n.yaw;
         const vBlink = computeBlinkScale(this.elapsed, i * 2.1 + 0.4);
         n.actor.leftEye.scale.y = vBlink;
         n.actor.rightEye.scale.y = vBlink;
-        const npcSpeaking = this.storyDialog?.speakerSide !== 'hero';
+        const npcSpeaking =
+          amb.stage !== 'awaiting_school_finish' &&
+          this.storyDialog?.speakerSide !== 'hero' &&
+          !(amb.stage === 'school_talk' && this.storyDialog?.step === 1);
         const nod = Math.sin(this.elapsed * (npcSpeaking ? 6.5 : 2.6) + i * 1.4);
         n.actor.leftLeg.rotation.x = 0;
         n.actor.rightLeg.rotation.x = 0;
@@ -24239,7 +24573,7 @@ export class RpgWorldEngine {
         continue;
       }
 
-      if (amb.stage === 'escort') {
+      if (amb.stage === 'escort' || amb.stage === 'school_escort') {
         anySurvivorAlive = true;
         continue;
       }
@@ -29041,6 +29375,156 @@ export class RpgWorldEngine {
       return;
     }
 
+    if (this.storyDialog?.kind === 'village_school_escort') {
+      const amb = this.villageAmbushState;
+      if (!amb || !amb.active) {
+        this.finishVillageSchoolEscort();
+        return;
+      }
+      const tx = DESA_SCHOOL_ANCHOR.teacherX;
+      const tz = DESA_SCHOOL_ANCHOR.teacherZ;
+      const heroTargetX = tx - 2.8;
+      const heroTargetZ = tz;
+      const survivors = amb.npcs.filter((n) => n.role === 'survivor' && n.alive);
+      const npcTargets: Array<[number, number]> = [
+        [tx - 3.4, tz - 1.55],
+        [tx - 3.4, tz + 1.55],
+      ];
+
+      let allNpcsNear = true;
+      survivors.forEach((n, idx) => {
+        const [finalX, finalZ] = npcTargets[idx] ?? [tx - 3.4, tz];
+        const useMid = n.z < 134.0;
+        const wtx = useMid ? -3.8 + (idx === 0 ? -1.1 : 1.1) : finalX;
+        const wtz = useMid ? 136.0 : finalZ;
+        const dx = wtx - n.x;
+        const dz = wtz - n.z;
+        const dist = Math.hypot(dx, dz);
+        if (Math.hypot(finalX - n.x, finalZ - n.z) > 0.7) {
+          allNpcsNear = false;
+        }
+        if (dist > 0.18) {
+          const step = Math.min(dist, 5.2 * dt);
+          const pt = this._desaColScratch;
+          pt.x = n.x + (dx / dist) * step;
+          pt.z = n.z + (dz / dist) * step;
+          const gy = getArchipelagoGroundY(pt.x, pt.z);
+          resolveObstacleBoxes(pt, 0.56, this.villageRig.obstacles, gy, 2.0);
+          constrainToWalkableArchipelago(pt, 0.56);
+          n.yaw = Math.atan2(pt.x - n.x, pt.z - n.z);
+          n.x = pt.x;
+          n.z = pt.z;
+          n.y = getArchipelagoGroundY(n.x, n.z);
+          n.actor.walkPhase += dt * 11.5;
+          const swing = Math.sin(n.actor.walkPhase) * 0.65;
+          n.actor.leftLeg.rotation.x = swing;
+          n.actor.rightLeg.rotation.x = -swing;
+          n.actor.leftArm.rotation.x = -swing * 0.55;
+          n.actor.rightArm.rotation.x = swing * 0.55;
+          n.actor.bodyPivot.position.y = Math.abs(Math.sin(n.actor.walkPhase)) * 0.06;
+        } else {
+          n.yaw = Math.atan2(tx - n.x, tz - n.z);
+          n.actor.leftLeg.rotation.x = 0;
+          n.actor.rightLeg.rotation.x = 0;
+        }
+        const vBlink = computeBlinkScale(this.elapsed, idx * 1.8 + 0.3);
+        n.actor.leftEye.scale.y = vBlink;
+        n.actor.rightEye.scale.y = vBlink;
+        n.actor.root.position.set(n.x, n.y, n.z);
+        n.actor.root.rotation.y = n.yaw;
+      });
+
+      const hUseMid = this.heroPos.z < 134.0;
+      const htx = hUseMid ? -3.8 : heroTargetX;
+      const htz = hUseMid ? 136.0 : heroTargetZ;
+      const hdx = htx - this.heroPos.x;
+      const hdz = htz - this.heroPos.z;
+      const hDist = Math.hypot(hdx, hdz);
+      if (hDist > 0.2) {
+        const hStep = Math.min(hDist, 5.0 * dt);
+        const hPt = this._desaColScratch;
+        hPt.x = this.heroPos.x + (hdx / hDist) * hStep;
+        hPt.z = this.heroPos.z + (hdz / hDist) * hStep;
+        const hGy = getArchipelagoGroundY(hPt.x, hPt.z);
+        resolveObstacleBoxes(hPt, 0.65, this.villageRig.obstacles, hGy, 2.0);
+        constrainToWalkableArchipelago(hPt, 0.65);
+        this.heroYaw = Math.atan2(hPt.x - this.heroPos.x, hPt.z - this.heroPos.z);
+        this.heroPos.set(hPt.x, getArchipelagoGroundY(hPt.x, hPt.z), hPt.z);
+        this.walkCycle += dt * 11.2;
+        const swing = Math.sin(this.walkCycle) * 0.58;
+        this.hero.leftLeg.rotation.x = swing;
+        this.hero.rightLeg.rotation.x = -swing;
+        this.hero.leftArm.rotation.x = -swing * 0.65;
+        this.hero.rightArm.rotation.x = swing * 0.55;
+        this.hero.body.position.y = Math.abs(Math.sin(this.walkCycle)) * 0.08;
+      } else {
+        this.heroYaw = Math.atan2(tx - this.heroPos.x, tz - this.heroPos.z);
+      }
+      const hBlink = computeBlinkScale(this.elapsed, 0.25);
+      this.hero.leftEye.scale.y = hBlink;
+      this.hero.rightEye.scale.y = hBlink;
+      this.hero.root.position.copy(this.heroPos);
+      this.hero.body.rotation.y = this.heroYaw;
+
+      const camLerp = 1 - Math.exp(-4.5 * dt);
+      _v1.set(this.heroPos.x - 5.2, this.heroPos.y + 4.4, this.heroPos.z - 6.0);
+      _v2.set(
+        THREE.MathUtils.lerp(this.heroPos.x, tx, 0.4),
+        this.heroPos.y + 1.4,
+        THREE.MathUtils.lerp(this.heroPos.z, tz, 0.45),
+      );
+      this.camera.position.lerp(_v1, camLerp);
+      this.controls.target.lerp(_v2, camLerp);
+
+      if ((allNpcsNear && Math.hypot(heroTargetX - this.heroPos.x, heroTargetZ - this.heroPos.z) < 0.75) || this.storyTimer > 9.5) {
+        this.finishVillageSchoolEscort();
+      }
+      return;
+    }
+
+    if (this.storyDialog?.kind === 'village_school_intro') {
+      this.updateVillageAmbushState(dt);
+      const tx = DESA_SCHOOL_ANCHOR.teacherX;
+      const tz = DESA_SCHOOL_ANCHOR.teacherZ;
+      const ty = getArchipelagoGroundY(tx, tz);
+      this.heroYaw = Math.atan2(tx - this.heroPos.x, tz - this.heroPos.z);
+      this.hero.body.rotation.y = this.heroYaw;
+      this.hero.root.position.copy(this.heroPos);
+      this.animateHeroConversation(false, dt);
+      this.updateSideAngleDialogueCamera(
+        this.heroPos.x,
+        this.heroPos.y,
+        this.heroPos.z,
+        tx,
+        ty,
+        tz,
+        dt,
+      );
+      return;
+    }
+
+    if (this.storyDialog?.kind === 'village_school_post_study') {
+      this.updateVillageAmbushState(dt);
+      const amb = this.villageAmbushState;
+      const partnerX = amb?.talkMidX ?? DESA_SCHOOL_ANCHOR.teacherX;
+      const partnerZ = amb?.talkMidZ ?? DESA_SCHOOL_ANCHOR.teacherZ;
+      const partnerY = getArchipelagoGroundY(partnerX, partnerZ);
+      this.heroYaw = Math.atan2(partnerX - this.heroPos.x, partnerZ - this.heroPos.z);
+      this.hero.body.rotation.y = this.heroYaw;
+      this.hero.root.position.copy(this.heroPos);
+      this.animateHeroConversation(false, dt);
+      this.updateSideAngleDialogueCamera(
+        this.heroPos.x,
+        this.heroPos.y,
+        this.heroPos.z,
+        partnerX,
+        partnerY,
+        partnerZ,
+        dt,
+      );
+      return;
+    }
+
     if (this.storyDialog?.kind === 'cave_guardian' && this.dungeonRig && this.dungeonRig.hasInsideGuardian) {
       const gPos = this.dungeonRig.guardianPos;
       this.dungeonRig.guardianMesh.rotation.y = Math.atan2(
@@ -29601,6 +30085,9 @@ export class RpgWorldEngine {
         this.storyDialog?.kind === 'village_ambush' ||
         this.storyDialog?.kind === 'village_rescue_talk' ||
         this.storyDialog?.kind === 'village_rescue_escort' ||
+        this.storyDialog?.kind === 'village_school_escort' ||
+        this.storyDialog?.kind === 'village_school_intro' ||
+        this.storyDialog?.kind === 'village_school_post_study' ||
         this.storyDialog?.kind === 'dungeon_intro' ||
         this.storyDialog?.kind === 'dungeon_rescue' ||
         this.storyDialog?.kind === 'dungeon_ribbon_reunion' ||
@@ -31898,13 +32385,19 @@ export class RpgWorldEngine {
         this.schoolTeacherRig.baseScaleY * breathe,
         this.schoolTeacherRig.baseScaleXZ,
       );
-      if (distTeacher < 6.0 && this.phase === 'playing') {
+      if (
+        (distTeacher < 6.0 && this.phase === 'playing') ||
+        this.storyDialog?.kind === 'village_school_intro'
+      ) {
         this.schoolTeacherRig.root.rotation.y = Math.atan2(
           this.heroPos.x - tx,
           this.heroPos.z - tz,
         );
+        const isTeacherSpeaking =
+          this.storyDialog?.kind === 'village_school_intro' && this.storyDialog.step === 1;
         this.schoolTeacherRig.rightArm.rotation.x =
-          this.schoolTeacherRig.baseRightArmX - 0.35 + Math.sin(this.elapsed * 3.8) * 0.18;
+          this.schoolTeacherRig.baseRightArmX -
+          (isTeacherSpeaking ? 0.55 + Math.sin(this.elapsed * 6.0) * 0.25 : 0.35 - Math.sin(this.elapsed * 3.8) * 0.18);
       } else {
         this.schoolTeacherRig.root.rotation.y = DESA_SCHOOL_ANCHOR.rotY;
         this.schoolTeacherRig.rightArm.rotation.x = this.schoolTeacherRig.baseRightArmX;
@@ -37574,6 +38067,8 @@ export class RpgWorldEngine {
       const showAmbNpcLabels =
         amb.stage === 'ambush' ||
         amb.stage === 'escort' ||
+        amb.stage === 'school_escort' ||
+        amb.stage === 'awaiting_school_finish' ||
         amb.stage === 'awaiting_guardian_talk' ||
         amb.stage === 'walking_home';
       if (showAmbNpcLabels) {
@@ -37611,6 +38106,22 @@ export class RpgWorldEngine {
               kind: 'pickup',
             });
           }
+        }
+        return labels;
+      }
+      if (amb.stage === 'school_escort') {
+        const tx = DESA_SCHOOL_ANCHOR.teacherX;
+        const tz = DESA_SCHOOL_ANCHOR.teacherZ;
+        const ty = getArchipelagoGroundY(tx, tz);
+        const tp = projectPoint(tx, ty + 4.4, tz);
+        if (tp) {
+          labels.push({
+            id: 'amb_school_tutorial',
+            x: tp.x,
+            y: tp.y,
+            title: '👩‍🏫 Ibu Guru Ratna di Sekolah Desa Sapaan',
+            kind: 'npc_alert',
+          });
         }
         return labels;
       }
