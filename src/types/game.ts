@@ -6,7 +6,7 @@ export type ZoneId =
   | 'menara_waktu'
   | 'gua_portal';
 
-export type WorldLocationMode = 'overworld' | 'dungeon' | 'academy' | 'ocean';
+export type WorldLocationMode = 'overworld' | 'dungeon' | 'academy' | 'ocean' | 'school';
 
 export type MonsterType =
   | 'forest_slime'
@@ -740,6 +740,8 @@ export interface RpgHudSnapshot {
   nearSchoolTeacher: boolean;
   schoolTeacherOutside: boolean;
   schoolSiegeRemaining: number;
+  nearSchoolDesk?: boolean;
+  nearSchoolBookshelf?: boolean;
   dungeonState: DungeonZoneState | null;
   areaMonsterStats: AreaMonsterStats;
   liberatedZones: ZoneId[];
