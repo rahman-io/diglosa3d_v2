@@ -546,25 +546,52 @@ export function buildAirbaseIslands(
   };
 }
 
+function isAirbaseViewerNear(
+  wx: number,
+  wz: number,
+  maxDistSq: number,
+  heroPos?: { x: number; z: number },
+  camPos?: { x: number; z: number },
+): boolean {
+  if (!heroPos && !camPos) return true;
+  if (heroPos) {
+    const dx = heroPos.x - wx;
+    const dz = heroPos.z - wz;
+    if (dx * dx + dz * dz <= maxDistSq) return true;
+  }
+  if (camPos) {
+    const dx = camPos.x - wx;
+    const dz = camPos.z - wz;
+    if (dx * dx + dz * dz <= maxDistSq) return true;
+  }
+  return false;
+}
+
 export function updateAirbaseIslands(
   rig: AirbaseWorldRig,
   elapsed: number,
   dt: number,
+  heroPos?: { x: number; z: number },
+  camPos?: { x: number; z: number },
 ): void {
-  for (let i = 0; i < rig.radarDishes.length; i++) {
-    rig.radarDishes[i].rotation.y = elapsed * 1.15 + i * 1.2;
-  }
-  for (let i = 0; i < rig.windsocks.length; i++) {
-    rig.windsocks[i].rotation.y = Math.sin(elapsed * 2.2 + i) * 0.28 + 0.15;
-    rig.windsocks[i].rotation.x = Math.sin(elapsed * 4.5 + i) * 0.08;
-  }
+  const animMaxSq = 175 * 175;
   for (let i = 0; i < rig.resupplyPads.length; i++) {
+    const pad = rig.resupplyPads[i];
+    if (!isAirbaseViewerNear(pad.pos.x, pad.pos.z, animMaxSq, heroPos, camPos)) continue;
+    if (i < rig.radarDishes.length) {
+      rig.radarDishes[i].rotation.y = elapsed * 1.15 + i * 1.2;
+    }
+    if (i < rig.windsocks.length) {
+      rig.windsocks[i].rotation.y = Math.sin(elapsed * 2.2 + i) * 0.28 + 0.15;
+      rig.windsocks[i].rotation.x = Math.sin(elapsed * 4.5 + i) * 0.08;
+    }
     const s = 1.0 + Math.sin(elapsed * 3.0 + i) * 0.06;
-    rig.resupplyPads[i].ringMesh.scale.set(s, s, 1);
+    pad.ringMesh.scale.set(s, s, 1);
   }
   for (let i = 0; i < rig.rings.length; i++) {
     const ring = rig.rings[i];
     if (ring.cooldown > 0) ring.cooldown = Math.max(0, ring.cooldown - dt);
+    if (!isAirbaseViewerNear(ring.pos.x, ring.pos.z, animMaxSq, heroPos, camPos)) continue;
     const pulse = 1.0 + Math.sin(elapsed * 2.8 + i * 0.9) * 0.04;
     ring.mesh.scale.setScalar(ring.cooldown > 0 ? 0.92 : pulse);
     ring.mesh.rotation.z = elapsed * 0.45 + i;

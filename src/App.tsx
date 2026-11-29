@@ -255,6 +255,8 @@ const INITIAL_HUD: RpgHudSnapshot = {
   otherIslandsUnlocked: false,
   schoolGuideActive: false,
   nearSchoolTeacher: false,
+  schoolTeacherOutside: false,
+  schoolSiegeRemaining: 0,
   dungeonState: null,
   areaMonsterStats: {
     context: 'overworld_day',
@@ -3264,6 +3266,11 @@ function DiglosaRpgApp() {
             onRecordWord={(vocabId, correct, noLevel, deferSync) =>
               engineRef.current?.recordWordAttempt(vocabId, correct, noLevel, deferSync)
             }
+            onReplayIntroVideo={() => {
+              soundEngine.stopSpeech();
+              setDesaSchoolOpen(false);
+              engineRef.current?.replayVillageSchoolCutscene();
+            }}
             onClose={() => {
               soundEngine.stopSpeech();
               setDesaSchoolOpen(false);

@@ -1554,6 +1554,9 @@ export interface ArchipelagoRig {
   airbaseRig: AirbaseWorldRig;
   zooCritters: Array<{ root: THREE.Group; head: THREE.Group; phase: number }>;
   caveGates: Partial<Record<ZoneId, CaveGateRig>>;
+  schoolDoorPivot: THREE.Group;
+  schoolInteriorGlow: THREE.Mesh;
+  detailProps: Array<{ obj: THREE.Object3D; x: number; z: number; radiusSq: number }>;
   disposables: Array<{ dispose: () => void }>;
 }
 
@@ -1955,6 +1958,35 @@ function createVoxelCar(
   return outer;
 }
 
+const _trestleDummy = new THREE.Object3D();
+
+function wrapLandmarkWithLOD(
+  highDetail: THREE.Object3D,
+  proxyParts: Array<{ w: number; h: number; d: number; x?: number; y: number; z?: number; mat: THREE.Material }>,
+  lodDist: number,
+  disposables: Array<{ dispose: () => void }>,
+): THREE.LOD {
+  const lod = new THREE.LOD();
+  lod.position.copy(highDetail.position);
+  lod.rotation.copy(highDetail.rotation);
+  highDetail.position.set(0, 0, 0);
+  highDetail.rotation.set(0, 0, 0);
+
+  const proxyGroup = new THREE.Group();
+  for (let i = 0; i < proxyParts.length; i++) {
+    const p = proxyParts[i];
+    const geo = new THREE.BoxGeometry(p.w, p.h, p.d);
+    disposables.push(geo);
+    const mesh = new THREE.Mesh(geo, p.mat);
+    mesh.position.set(p.x ?? 0, p.y, p.z ?? 0);
+    mesh.receiveShadow = true;
+    proxyGroup.add(mesh);
+  }
+  lod.addLevel(highDetail, 0);
+  lod.addLevel(proxyGroup, lodDist);
+  return lod;
+}
+
 export function createArchipelagoWorld(
   palette: MaterialPalette,
   lowDetail = false,
@@ -1964,6 +1996,7 @@ export function createArchipelagoWorld(
   const cameraOccluders: THREE.Object3D[] = [];
   const obstacles: VillageObstacle[] = [];
   const torchesFlame: THREE.Object3D[] = [];
+  const detailProps: ArchipelagoRig['detailProps'] = [];
   const gears: Array<{ mesh: THREE.Object3D; speed: number }> = [];
   const clockHands: THREE.Group[] = [];
   const cars: ArchipelagoRig['cars'] = [];
@@ -1972,6 +2005,8 @@ export function createArchipelagoWorld(
   const lavaMeshes: THREE.Mesh[] = [];
   const zooCritters: ArchipelagoRig['zooCritters'] = [];
   const caveGates: Partial<Record<ZoneId, CaveGateRig>> = {};
+  let schoolDoorPivot!: THREE.Group;
+  let schoolInteriorGlow!: THREE.Mesh;
   const disposables: Array<{ dispose: () => void }> = [];
   const waterUniforms = { uTime: { value: 0 } };
 
@@ -2821,6 +2856,7 @@ export function createArchipelagoWorld(
       flame.position.set(tx, baseH + pedH + 0.65 * flameScale, tz);
       flame.userData.isFlame = true;
       torchesFlame.push(flame);
+      detailProps.push({ obj: flame, x: tx, z: tz, radiusSq: 145 * 145 });
       group.add(brazier, flame);
       disposables.push(brazier.geometry, flame.geometry);
     });
@@ -3009,7 +3045,17 @@ export function createArchipelagoWorld(
       windmillHub.add(armPivot);
     }
     mill.add(mPlinth, mBase, mTrim, mTower, mDoor, windmillHub);
-    group.add(mill);
+    const millLod = wrapLandmarkWithLOD(
+      mill,
+      [
+        { w: 5.6, h: 9.0, d: 5.6, y: 4.5, mat: cobbleMat },
+        { w: 4.2, h: 8.5, d: 4.2, y: 13.4, mat: palette.getMat(0xf8fafc, 'matte') },
+        { w: 5.0, h: 3.8, d: 5.0, y: 19.6, mat: roofTerraMat },
+      ],
+      135,
+      disposables,
+    );
+    group.add(millLod);
     obstacles.push(
       { x: millX, z: millZ, halfW: 3.14, halfD: 3.28, rotY: 0.65 },
       { x: -28.5, z: 99.5, halfW: 0.61, halfD: 0.61 },
@@ -3134,6 +3180,7 @@ export function createArchipelagoWorld(
       tFlame.position.set(20.5, 6.2, tz);
       tFlame.userData.isFlame = true;
       torchesFlame.push(tFlame);
+      detailProps.push({ obj: tFlame, x: 20.5, z: tz, radiusSq: 145 * 145 });
       group.add(tFlame);
     });
     // Arch pillar, inner cheeks, torch pedestals + cavern backwall colliders (central wooden deck & mouth stay walkable!)
@@ -3229,9 +3276,49 @@ export function createArchipelagoWorld(
       bellMesh.position.set(0, 6.2, 1.6);
       schoolGroup.add(bellMesh);
 
-      // Front wooden door, porch canopy, wooden pillars, chalkboard signboard & 2 warm lanterns
-      addSchoolBox(new THREE.BoxGeometry(1.55, 2.55, 0.24), spruceMat, 0, 1.68, 2.88);
-      addSchoolBox(new THREE.BoxGeometry(0.18, 0.24, 0.32), goldBellMat, 0.52, 1.55, 2.94, false);
+      // Hinged front wooden door, recessed warm interior doorway, porch canopy & lanterns
+      const interiorBackMat = palette.getMat(0x2b190d, 'matte');
+      const interiorGlowMat = palette.createSurfaceMat({
+        color: 0xfde68a,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.72,
+        roughness: 0.45,
+      });
+      addSchoolBox(new THREE.BoxGeometry(1.48, 2.48, 0.08), interiorBackMat, 0, 1.68, 2.86, false);
+      schoolInteriorGlow = addSchoolBox(
+        new THREE.BoxGeometry(1.42, 2.4, 0.04),
+        interiorGlowMat,
+        0,
+        1.68,
+        2.885,
+        false,
+      );
+
+      schoolDoorPivot = new THREE.Group();
+      schoolDoorPivot.position.set(-0.775, 1.68, 2.92);
+      const doorLeafGeo = new THREE.BoxGeometry(1.55, 2.55, 0.24);
+      const doorTrimGeo = new THREE.BoxGeometry(1.34, 0.14, 0.27);
+      const doorKnobGeo = new THREE.BoxGeometry(0.18, 0.24, 0.32);
+      disposables.push(doorLeafGeo, doorTrimGeo, doorKnobGeo);
+
+      const doorLeaf = new THREE.Mesh(doorLeafGeo, spruceMat);
+      doorLeaf.position.set(0.775, 0, 0);
+      doorLeaf.castShadow = true;
+      doorLeaf.receiveShadow = true;
+      doorLeaf.userData.npcId = 'npc_guru_desa';
+
+      const doorTopTrim = new THREE.Mesh(doorTrimGeo, plankMat);
+      doorTopTrim.position.set(0.775, 0.52, 0);
+      const doorBotTrim = new THREE.Mesh(doorTrimGeo, plankMat);
+      doorBotTrim.position.set(0.775, -0.58, 0);
+
+      const doorKnob = new THREE.Mesh(doorKnobGeo, goldBellMat);
+      doorKnob.position.set(1.295, -0.13, 0.06);
+      doorKnob.userData.npcId = 'npc_guru_desa';
+
+      schoolDoorPivot.add(doorLeaf, doorTopTrim, doorBotTrim, doorKnob);
+      schoolGroup.add(schoolDoorPivot);
+
       addSchoolBox(new THREE.BoxGeometry(3.6, 0.26, 1.45), roofTerraMat, 0, 3.32, 3.55);
       [-1.48, 1.48].forEach((px) => {
         addSchoolBox(new THREE.BoxGeometry(0.28, 2.95, 0.28), spruceMat, px, 1.84, 4.12);
@@ -3255,7 +3342,17 @@ export function createArchipelagoWorld(
         });
       });
 
-      group.add(schoolGroup);
+      const schoolLod = wrapLandmarkWithLOD(
+        schoolGroup,
+        [
+          { w: 5.2, h: 3.5, d: 5.7, y: 2.0, mat: creamMat },
+          { w: 5.8, h: 2.4, d: 6.2, y: 4.9, mat: roofTerraMat },
+          { w: 1.4, h: 1.3, d: 1.4, y: 6.3, z: 1.6, mat: spruceMat },
+        ],
+        135,
+        disposables,
+      );
+      group.add(schoolLod);
       obstacles.push(
         { x: schX, z: schZ, halfW: 3.15, halfD: 2.85, minY: sy, maxY: sy + 7.2 },
         { x: schX - 3.65, z: schZ, halfW: 0.68, halfD: 1.75, minY: sy, maxY: sy + 0.55 },
@@ -3356,7 +3453,17 @@ export function createArchipelagoWorld(
     crownTip.position.y = 17.55;
     crownTip.castShadow = true;
     tumpeng.add(crownBase, crownTip);
-    group.add(tumpeng);
+    const tumpengLod = wrapLandmarkWithLOD(
+      tumpeng,
+      [
+        { w: 11.6, h: 4.2, d: 11.6, y: 2.1, mat: bowlDarkMat },
+        { w: 7.4, h: 6.2, d: 7.4, y: 7.3, mat: riceGoldMat },
+        { w: 3.8, h: 6.8, d: 3.8, y: 13.8, mat: riceDeepMat },
+      ],
+      135,
+      disposables,
+    );
+    group.add(tumpengLod);
     obstacles.push({ x: -103.0, z: 52.0, halfW: 6.6, halfD: 6.6 });
 
     // 2b. 4 Lapak & Tenda Pasar (8m x 6m each!) surrounding the Alun-Alun Pasar
@@ -3420,7 +3527,16 @@ export function createArchipelagoWorld(
         basket.position.set(jx, 1.55, 1.2);
         tent.add(basket);
       });
-      group.add(tent);
+      const tentLod = wrapLandmarkWithLOD(
+        tent,
+        [
+          { w: 7.8, h: 1.3, d: 5.8, y: 0.65, mat: plankMat },
+          { w: 8.1, h: 0.9, d: 6.2, y: 4.2, mat: redMat },
+        ],
+        125,
+        disposables,
+      );
+      group.add(tentLod);
       // Side crates beside each stall
       cliffBlocks.push({
         x: tx + Math.cos(ry) * 4.4,
@@ -3486,6 +3602,7 @@ export function createArchipelagoWorld(
       bFlame.position.set(-123.5, caveFloorY + 3.4, bz);
       bFlame.userData.isFlame = true;
       torchesFlame.push(bFlame);
+      detailProps.push({ obj: bFlame, x: -123.5, z: bz, radiusSq: 145 * 145 });
       group.add(bFlame);
     });
 
@@ -3503,6 +3620,7 @@ export function createArchipelagoWorld(
       flame.position.set(fx, fy + 1.15, fz);
       flame.userData.isFlame = true;
       torchesFlame.push(flame);
+      detailProps.push({ obj: flame, x: fx, z: fz, radiusSq: 145 * 145 });
       group.add(flame);
       obstacles.push({ x: fx, z: fz, halfW: 0.95, halfD: 0.95 });
     });
@@ -3987,7 +4105,17 @@ export function createArchipelagoWorld(
         });
       });
     });
-    group.add(school);
+    const schoolRedLod = wrapLandmarkWithLOD(
+      school,
+      [
+        { w: 28.0, h: 8.6, d: 18.0, y: 5.1, mat: brickMat },
+        { w: 29.0, h: 5.2, d: 17.2, y: 11.8, mat: roofTerraMat },
+        { w: 10.0, h: 5.2, d: 9.0, y: 12.4, z: 6.2, mat: roofDarkMat },
+      ],
+      145,
+      disposables,
+    );
+    group.add(schoolRedLod);
     obstacles.push({ x: schoolX, z: schoolZ, halfW: 14.3, halfD: 9.4 });
 
     // 4b. Benteng & Gerbang Kota (T: 28m -> walls from courtY=20m up to y=28m, towers up to 30.5m!)
@@ -4086,15 +4214,19 @@ export function createArchipelagoWorld(
     const signWhiteMat = palette.getMat(0xf8fafc, 'matte');
     const signRedMat = palette.getMat(0xdc2626, 'emissive');
     [-125.5, -112.5].forEach((gx) => {
+      const plaqueGrp = new THREE.Group();
+      plaqueGrp.position.set(gx, 22.8, fSouth + 2.68);
       const board = new THREE.Mesh(new THREE.BoxGeometry(1.9, 3.2, 0.25), signRedMat);
-      board.position.set(gx, 22.8, fSouth + 2.65);
+      board.position.set(0, 0, -0.03);
       const inner = new THREE.Mesh(new THREE.BoxGeometry(1.45, 2.75, 0.28), signWhiteMat);
-      inner.position.set(gx, 22.8, fSouth + 2.68);
+      inner.position.set(0, 0, 0);
       const exclBar = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.35, 0.34), signRedMat);
-      exclBar.position.set(gx, 23.25, fSouth + 2.71);
+      exclBar.position.set(0, 0.45, 0.03);
       const exclDot = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.34), signRedMat);
-      exclDot.position.set(gx, 22.0, fSouth + 2.71);
-      group.add(board, inner, exclBar, exclDot);
+      exclDot.position.set(0, -0.8, 0.03);
+      plaqueGrp.add(board, inner, exclBar, exclDot);
+      group.add(plaqueGrp);
+      detailProps.push({ obj: plaqueGrp, x: gx, z: fSouth + 2.68, radiusSq: 155 * 155 });
     });
 
     // Open Double Black Iron Gates flanking the walkable City Gate Ramp (x=-123.1..-114.9 stays WIDE OPEN!)
@@ -4425,7 +4557,17 @@ export function createArchipelagoWorld(
     spireNeedle.position.y = 25.2; // tip reaches 26.0m local -> 58.0m exact!
     clockTower.add(spireNeedle);
 
-    group.add(clockTower);
+    const clockTowerLod = wrapLandmarkWithLOD(
+      clockTower,
+      [
+        { w: 11.4, h: 7.6, d: 11.4, y: 3.8, mat: towerStoneL },
+        { w: 10.4, h: 12.8, d: 10.4, y: 14.0, mat: towerStoneM },
+        { w: 7.6, h: 5.2, d: 7.6, y: 23.2, mat: goldTrimMat },
+      ],
+      150,
+      disposables,
+    );
+    group.add(clockTowerLod);
     obstacles.push({ x: towerX, z: towerZ, halfW: 6.1, halfD: 6.1 });
 
     // 5b. Roda Gigi Raksasa (Diameter 14m -> r=6.4..6.8!) + Counter-Rotating Clockwork Wheels
@@ -4632,7 +4774,7 @@ export function createArchipelagoWorld(
     grottoGlow.rotation.y = -0.38;
     group.add(grottoDark, grottoGlow);
 
-    // 6c. Jalur Rel Tambang: Exact 3m-Wide Curved Elevated Wooden Trestle + East Grotto Spur!
+    // 6c. Jalur Rel Tambang: Exact 3m-Wide Curved Elevated Wooden Trestle + East Grotto Spur (InstancedMesh batched!)
     const buildTrestleFromSpline = (curve: THREE.CatmullRomCurve3, segs: number, withPillars: boolean) => {
       const steelMat = palette.getMat(0xcbd5e1, 'metal');
       const tieMat = palette.getPixelMat('spruce_plank');
@@ -4642,6 +4784,22 @@ export function createArchipelagoWorld(
       const mid = new THREE.Vector3();
       const dir = new THREE.Vector3();
       const right = new THREE.Vector3();
+
+      const tieGeo = new THREE.BoxGeometry(3.0, 0.24, 0.56);
+      const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+      const braceGeo = new THREE.BoxGeometry(3.1, 0.42, 0.42);
+      disposables.push(tieGeo, unitBoxGeo, braceGeo);
+
+      const tieInst = new THREE.InstancedMesh(tieGeo, tieMat, segs);
+      tieInst.castShadow = true;
+      tieInst.receiveShadow = true;
+      const railInst = new THREE.InstancedMesh(unitBoxGeo, steelMat, segs * 2);
+      const beamInst = new THREE.InstancedMesh(unitBoxGeo, beamMat, segs * 2);
+      beamInst.castShadow = true;
+
+      const braceMatrices: THREE.Matrix4[] = [];
+      let railIdx = 0;
+      let beamIdx = 0;
 
       for (let i = 0; i < segs; i++) {
         const t0 = i / segs;
@@ -4656,34 +4814,34 @@ export function createArchipelagoWorld(
         const pitch = Math.atan2(dir.y, horiz);
         right.set(Math.cos(yaw), 0, -Math.sin(yaw));
 
-        // 3.0m-wide wooden railway cross-tie + twin side stringer beams
-        const tie = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.24, 0.56), tieMat);
-        tie.position.copy(mid);
-        tie.rotation.order = 'YXZ';
-        tie.rotation.y = yaw;
-        tie.rotation.x = -pitch;
-        tie.castShadow = true;
-        tie.receiveShadow = true;
-        group.add(tie);
+        _trestleDummy.rotation.order = 'YXZ';
+        _trestleDummy.position.copy(mid);
+        _trestleDummy.rotation.set(-pitch, yaw, 0);
+        _trestleDummy.scale.set(1, 1, 1);
+        _trestleDummy.updateMatrix();
+        tieInst.setMatrixAt(i, _trestleDummy.matrix);
 
-        // Twin Steel Rails (2.2m rail gauge) + Outer Wooden Deck Guard Beams (at ±1.4m)
-        [-1.08, 1.08].forEach((rOff) => {
-          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, segLen + 0.14), steelMat);
-          rail.position.set(mid.x + right.x * rOff, mid.y + 0.18, mid.z + right.z * rOff);
-          rail.rotation.order = 'YXZ';
-          rail.rotation.y = yaw;
-          rail.rotation.x = -pitch;
-          group.add(rail);
-        });
-        [-1.38, 1.38].forEach((bOff) => {
-          const beam = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.44, segLen + 0.16), beamMat);
-          beam.position.set(mid.x + right.x * bOff, mid.y - 0.18, mid.z + right.z * bOff);
-          beam.rotation.order = 'YXZ';
-          beam.rotation.y = yaw;
-          beam.rotation.x = -pitch;
-          beam.castShadow = true;
-          group.add(beam);
-        });
+        // Twin Steel Rails (2.2m rail gauge)
+        const rLen = segLen + 0.14;
+        for (let rs = -1; rs <= 1; rs += 2) {
+          const rOff = rs * 1.08;
+          _trestleDummy.position.set(mid.x + right.x * rOff, mid.y + 0.18, mid.z + right.z * rOff);
+          _trestleDummy.rotation.set(-pitch, yaw, 0);
+          _trestleDummy.scale.set(0.18, 0.18, rLen);
+          _trestleDummy.updateMatrix();
+          railInst.setMatrixAt(railIdx++, _trestleDummy.matrix);
+        }
+
+        // Outer Wooden Deck Guard Beams (at ±1.38m)
+        const bLen = segLen + 0.16;
+        for (let bs = -1; bs <= 1; bs += 2) {
+          const bOff = bs * 1.38;
+          _trestleDummy.position.set(mid.x + right.x * bOff, mid.y - 0.18, mid.z + right.z * bOff);
+          _trestleDummy.rotation.set(-pitch, yaw, 0);
+          _trestleDummy.scale.set(0.32, 0.44, bLen);
+          _trestleDummy.updateMatrix();
+          beamInst.setMatrixAt(beamIdx++, _trestleDummy.matrix);
+        }
 
         // Heavy Timber Trestle Bents (every 3rd segment) resting solidly on canyon terrain below!
         if (withPillars && (i % 3 === 1 || i === segs - 1)) {
@@ -4703,13 +4861,31 @@ export function createArchipelagoWorld(
                 color: 0x5c3a1e,
               });
             });
-            // Horizontal trestle cross-brace at mid-height
-            const brace = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.42, 0.42), beamMat);
-            brace.position.set(mid.x, baseGround + colH * 0.55, mid.z);
-            brace.rotation.y = yaw;
-            group.add(brace);
+            _trestleDummy.position.set(mid.x, baseGround + colH * 0.55, mid.z);
+            _trestleDummy.rotation.set(0, yaw, 0);
+            _trestleDummy.scale.set(1, 1, 1);
+            _trestleDummy.updateMatrix();
+            braceMatrices.push(_trestleDummy.matrix.clone());
           }
         }
+      }
+
+      tieInst.instanceMatrix.needsUpdate = true;
+      railInst.instanceMatrix.needsUpdate = true;
+      beamInst.instanceMatrix.needsUpdate = true;
+      tieInst.computeBoundingSphere();
+      railInst.computeBoundingSphere();
+      beamInst.computeBoundingSphere();
+      group.add(tieInst, railInst, beamInst);
+
+      if (braceMatrices.length > 0) {
+        const braceInst = new THREE.InstancedMesh(braceGeo, beamMat, braceMatrices.length);
+        for (let b = 0; b < braceMatrices.length; b++) {
+          braceInst.setMatrixAt(b, braceMatrices[b]);
+        }
+        braceInst.instanceMatrix.needsUpdate = true;
+        braceInst.computeBoundingSphere();
+        group.add(braceInst);
       }
     };
 
@@ -4966,6 +5142,9 @@ export function createArchipelagoWorld(
     airbaseRig,
     zooCritters,
     caveGates,
+    schoolDoorPivot,
+    schoolInteriorGlow,
+    detailProps,
     disposables,
   };
 }
@@ -5035,8 +5214,19 @@ export function updateArchipelagoWorld(
   elapsed: number,
   heroPos?: { x: number; z: number },
   camPos?: { x: number; z: number },
+  allowVisCull = false,
 ): void {
   rig.waterUniforms.uTime.value = elapsed;
+
+  for (let i = 0; i < rig.detailProps.length; i++) {
+    const dp = rig.detailProps[i];
+    if (!allowVisCull) {
+      if (!dp.obj.visible) dp.obj.visible = true;
+    } else {
+      const wantVis = isPointNearViewer(dp.x, dp.z, dp.radiusSq, heroPos, camPos);
+      if (dp.obj.visible !== wantVis) dp.obj.visible = wantVis;
+    }
+  }
 
   if (isPointNearViewer(0, 118, 128 * 128, heroPos, camPos)) {
     rig.windmillHub.rotation.z = -elapsed * 0.72;
@@ -5077,19 +5267,32 @@ export function updateArchipelagoWorld(
     rig.minecart.rotation.x = -Math.atan2(_cartTanScratch.y, tanHoriz);
   }
 
-  if (
+  const istanaNear = isPointNearViewer(
+    OVERWORLD_ANCHORS.istanaFloating.x,
+    OVERWORLD_ANCHORS.istanaFloating.z,
+    180 * 180,
+    heroPos,
+    camPos,
+  );
+  const showIstanaNpcs =
+    !allowVisCull ||
     isPointNearViewer(
       OVERWORLD_ANCHORS.istanaFloating.x,
       OVERWORLD_ANCHORS.istanaFloating.z,
-      180 * 180,
+      195 * 195,
       heroPos,
       camPos,
-    )
-  ) {
+    );
+  const istanaNpcs = rig.istanaRig.courtyardNpcs;
+  for (let i = 0; i < istanaNpcs.length; i++) {
+    const root = istanaNpcs[i].rig.root;
+    if (root.visible !== showIstanaNpcs) root.visible = showIstanaNpcs;
+  }
+  if (istanaNear) {
     updateIstanaFloatingIsland(rig.istanaRig, OVERWORLD_ANCHORS.istanaFloating.y, elapsed);
   }
 
-  updateAirbaseIslands(rig.airbaseRig, elapsed, _dt);
+  updateAirbaseIslands(rig.airbaseRig, elapsed, _dt, heroPos, camPos);
 
   for (let i = 0; i < rig.zooCritters.length; i++) {
     const c = rig.zooCritters[i];

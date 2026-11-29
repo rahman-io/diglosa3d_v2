@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
+  Film,
   GraduationCap,
   HelpCircle,
   Lightbulb,
@@ -41,6 +42,7 @@ interface DesaSchoolModalProps {
     suppressLevelUp?: boolean,
     deferSync?: boolean,
   ) => void;
+  onReplayIntroVideo?: () => void;
   onClose: () => void;
 }
 
@@ -64,6 +66,7 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
   playerName,
   wordProgress,
   onRecordWord,
+  onReplayIntroVideo,
   onClose,
 }) => {
   const desaWords = useMemo(() => getWordsForZone('desa_sapaan'), []);
@@ -247,6 +250,19 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
+              {onReplayIntroVideo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.stopSpeech();
+                    onReplayIntroVideo();
+                  }}
+                  className="inline-flex items-center gap-1 rounded-xl border border-emerald-300/45 bg-emerald-950/65 px-2.5 py-1 text-[11px] font-extrabold text-emerald-100 transition hover:bg-emerald-900/75"
+                >
+                  <Film className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Video Adab & Guru</span>
+                </button>
+              )}
               <span className="rounded-xl border border-amber-300/40 bg-slate-900/90 px-2.5 py-1 font-mono-nums text-[11px] font-black text-amber-200">
                 Dikuasai: {masteredCount}/{desaWords.length}
               </span>
@@ -259,6 +275,13 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
                 <X className="h-4 w-4" />
               </button>
             </div>
+          </div>
+
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300/30 bg-emerald-950/35 px-3 py-1.5 text-[11px] text-emerald-100">
+            <span>
+              <strong className="text-amber-200">Adab Murid {playerName || 'Hoot'}:</strong> Ketuk pintu, salam hormat, serta ungkapan santun{' '}
+              <span className="font-bold text-white">&ldquo;Excuse me&rdquo; · &ldquo;Please&rdquo; · &ldquo;Thank you&rdquo;</span>.
+            </span>
           </div>
 
           {/* Mode Tabs & Category Filter */}

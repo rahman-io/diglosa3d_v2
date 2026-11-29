@@ -112,6 +112,7 @@ import {
   SwimStylePreference,
   SyncMonsterSnapshot,
   SyncShooterSnapshot,
+  VillageSchoolBeat,
   WaveMissionState,
   WaveMonsterGroupSummary,
   WeaponId,
@@ -338,6 +339,8 @@ interface RoamingMonster {
   isBossMinion?: boolean;
   isAmbush?: boolean;
   isVillageAmbushTarget?: boolean;
+  isSchoolSiegeTarget?: boolean;
+  schoolSiegeSlot?: 0 | 1;
   isCaveMob?: boolean;
   isNightMonster?: boolean;
   isSeaMonster?: boolean;
@@ -543,6 +546,8 @@ interface SavedOverworldNightMonster {
   stanceHp?: number;
   combatOnly?: boolean;
   isNightMonster?: boolean;
+  isSchoolSiegeTarget?: boolean;
+  schoolSiegeSlot?: 0 | 1;
   wordIds?: string[];
   rewardXp: number;
   rewardDiamonds: number;
@@ -632,6 +637,8 @@ interface SavedStatePayload {
   activeMissionGuideZone?: ZoneId | null;
   otherIslandsUnlocked?: boolean;
   schoolGuideActive?: boolean;
+  schoolTeacherOutside?: boolean;
+  schoolSiegeCleared?: boolean;
   ownerUid?: string;
   entitlementOrderId?: string;
   entitlementGateway?: 'midtrans' | 'xendit';
@@ -1417,6 +1424,7 @@ export class RpgWorldEngine {
       | 'rescue_talk'
       | 'escort'
       | 'school_escort'
+      | 'school_siege'
       | 'school_talk'
       | 'awaiting_school_finish'
       | 'awaiting_guardian_talk'
@@ -1726,6 +1734,22 @@ export class RpgWorldEngine {
   private remoteHealCooldownByPeer = new Map<string, number>();
   private schoolTeacherRig: DiverseNpcRigResult | null = null;
   private schoolTeacherAlertMesh: THREE.Mesh | null = null;
+  private schoolTeacherOutside = false;
+  private schoolSiegeCleared = false;
+  private schoolSiegeSparkCooldown = 0;
+  private schoolDoorRattleTimer = 0;
+  private schoolSiegeCelebrationTimer = 0;
+  private schoolDoorAngle = 0;
+  private schoolDoorTargetAngle = 0;
+  private schoolCutscene: {
+    mode: 'trio' | 'solo';
+    beat: VillageSchoolBeat;
+    timer: number;
+    knockCount: number;
+    doorSfxPlayed: boolean;
+    bowCount: number;
+    reopenSchoolAfter?: boolean;
+  } | null = null;
   private villagerSchoolCutscene: {
     step: number;
     timer: number;
@@ -2301,6 +2325,10 @@ export class RpgWorldEngine {
     for (const g of this.archipelagoRig.gears) dyn.add(g.mesh);
     for (const ch of this.archipelagoRig.clockHands) dyn.add(ch);
     for (const c of this.archipelagoRig.cars) dyn.add(c.mesh);
+    if (this.archipelagoRig.policeCar) dyn.add(this.archipelagoRig.policeCar);
+    if (this.archipelagoRig.schoolDoorPivot) dyn.add(this.archipelagoRig.schoolDoorPivot);
+    if (this.archipelagoRig.schoolInteriorGlow) dyn.add(this.archipelagoRig.schoolInteriorGlow);
+    for (const fl of this.archipelagoRig.torchesFlame) dyn.add(fl);
     for (const zc of this.archipelagoRig.zooCritters) dyn.add(zc.root);
     for (const gate of Object.values(this.archipelagoRig.caveGates)) {
       if (!gate) continue;
@@ -2523,6 +2551,8 @@ export class RpgWorldEngine {
           stanceHp: m.stanceHp,
           combatOnly: Boolean(m.combatOnly),
           isNightMonster: Boolean(m.isNightMonster),
+          isSchoolSiegeTarget: Boolean(m.isSchoolSiegeTarget),
+          schoolSiegeSlot: m.schoolSiegeSlot,
           wordIds: m.wordIds,
           rewardXp: m.rewardXp,
           rewardDiamonds: m.rewardDiamonds,
@@ -2624,6 +2654,8 @@ export class RpgWorldEngine {
         activeMissionGuideZone: this.activeMissionGuideZone,
         otherIslandsUnlocked: this.otherIslandsUnlocked,
         schoolGuideActive: this.schoolGuideActive,
+        schoolTeacherOutside: this.schoolTeacherOutside,
+        schoolSiegeCleared: this.schoolSiegeCleared,
         ownerUid,
         entitlementOrderId: this.entitlementOrderId || undefined,
         entitlementGateway:
@@ -2943,6 +2975,14 @@ export class RpgWorldEngine {
           ? rawGuideZone
           : null;
       this.schoolGuideActive = Boolean(data.schoolGuideActive) && !this.otherIslandsUnlocked;
+      this.schoolTeacherOutside =
+        Boolean(data.schoolTeacherOutside) || this.liberatedZones.has('desa_sapaan');
+      this.schoolSiegeCleared =
+        Boolean(data.schoolSiegeCleared) ||
+        this.schoolTeacherOutside ||
+        this.liberatedZones.has('desa_sapaan');
+      this.schoolCutscene = null;
+      this.syncSchoolTeacherAndDoorState(true);
       this.syncReunitedCaptivesAndGates();
       this.syncRestingSurvivorsRig();
       return true;
@@ -3221,6 +3261,9 @@ export class RpgWorldEngine {
     });
     this.overworldGroup.add(teacherRig.root);
     this.overworldClickables.push(teacherRig.root);
+    if (this.archipelagoRig?.schoolDoorPivot) {
+      this.overworldClickables.push(this.archipelagoRig.schoolDoorPivot);
+    }
     this.schoolTeacherRig = teacherRig;
 
     const teacherAlert = new THREE.Mesh(
@@ -3234,6 +3277,38 @@ export class RpgWorldEngine {
     );
     this.overworldGroup.add(teacherAlert);
     this.schoolTeacherAlertMesh = teacherAlert;
+    this.syncSchoolTeacherAndDoorState(true);
+  }
+
+  private syncSchoolTeacherAndDoorState(immediate = false): void {
+    const isOut = this.schoolTeacherOutside || this.liberatedZones.has('desa_sapaan');
+    if (!this.schoolCutscene) {
+      this.schoolDoorTargetAngle = isOut ? -1.68 : 0;
+      if (immediate) {
+        this.schoolDoorAngle = this.schoolDoorTargetAngle;
+      }
+      if (this.archipelagoRig?.schoolDoorPivot) {
+        this.archipelagoRig.schoolDoorPivot.rotation.y = this.schoolDoorAngle;
+      }
+      if (this.schoolTeacherRig) {
+        const tx = DESA_SCHOOL_ANCHOR.teacherX;
+        const tz = DESA_SCHOOL_ANCHOR.teacherZ;
+        const ty = getArchipelagoGroundY(tx, tz);
+        this.schoolTeacherRig.root.visible = isOut;
+        this.schoolTeacherRig.root.position.set(tx, ty, tz);
+        this.schoolTeacherRig.root.rotation.y = DESA_SCHOOL_ANCHOR.rotY;
+        this.schoolTeacherRig.upperBody.rotation.set(0, 0, 0);
+        this.schoolTeacherRig.headGroup.rotation.set(0, 0, 0);
+        this.schoolTeacherRig.leftLeg.rotation.x = 0;
+        this.schoolTeacherRig.rightLeg.rotation.x = 0;
+      }
+    }
+    if (this.schoolTeacherAlertMesh) {
+      const tx = DESA_SCHOOL_ANCHOR.teacherX;
+      const tz = DESA_SCHOOL_ANCHOR.teacherZ;
+      const ty = getArchipelagoGroundY(tx, tz);
+      this.schoolTeacherAlertMesh.position.set(isOut ? tx : -0.25, ty + (isOut ? 3.45 : 3.85), tz);
+    }
   }
 
   private isNpcOnDuty(shift: 'day' | 'night'): boolean {
@@ -3399,6 +3474,10 @@ export class RpgWorldEngine {
     if (alive > 0) return false;
 
     this.liberatedZones.add(zoneId);
+    if (zoneId === 'desa_sapaan') {
+      this.schoolTeacherOutside = true;
+      this.syncSchoolTeacherAndDoorState(false);
+    }
     if (this.guidedOutsideZoneId === zoneId) {
       this.guidedOutsideZoneId = null;
     }
@@ -3546,6 +3625,8 @@ export class RpgWorldEngine {
   private openDesaSchoolFromNpc(): void {
     const tx = DESA_SCHOOL_ANCHOR.teacherX;
     const tz = DESA_SCHOOL_ANCHOR.teacherZ;
+    this.schoolTeacherOutside = true;
+    this.syncSchoolTeacherAndDoorState(true);
     this.heroYaw = Math.atan2(tx - this.heroPos.x, tz - this.heroPos.z);
     this.hero.body.rotation.y = this.heroYaw;
     if (this.schoolTeacherRig) {
@@ -3557,6 +3638,11 @@ export class RpgWorldEngine {
     this.schoolGuideActive = false;
     this.saveProgress();
     this.openDesaSchool();
+  }
+
+  public replayVillageSchoolCutscene(): void {
+    if (this.worldMode !== 'overworld') return;
+    this.startVillageSchoolCutscene('solo', true);
   }
 
   public openDesaSchool(): void {
@@ -3675,6 +3761,28 @@ export class RpgWorldEngine {
 
   private interactWithOverworldNpc(npcId: string): void {
     if (npcId === 'npc_guru_desa') {
+      if (this.hasActiveSchoolSiegeMonsters()) {
+        const rem = this.getSchoolSiegeRemainingCount();
+        for (const m of this.monsters) {
+          if (m.alive && m.isSchoolSiegeTarget) {
+            m.aggroActive = true;
+            m.angryTimer = 3.0;
+          }
+        }
+        soundEngine.playMonster();
+        soundEngine.playNo();
+        this.showBanner(
+          `⚠️ Hancurkan dulu ${rem} monster yang sedang mengamuk mau menghancurkan Sekolah Desa sebelum mengetuk pintu!`,
+          4.4,
+        );
+        this.pushHud(true);
+        return;
+      }
+      if (!this.schoolTeacherOutside && !this.liberatedZones.has('desa_sapaan')) {
+        this.startVillageSchoolCutscene('solo');
+        return;
+      }
+      soundEngine.playRespectfulBow();
       this.openDesaSchoolFromNpc();
       return;
     }
@@ -4044,8 +4152,221 @@ export class RpgWorldEngine {
     this.rebuildOverworldMonsterPool();
   }
 
+  private getSchoolSiegeRemainingCount(): number {
+    if (this.schoolSiegeCleared) return 0;
+    let count = 0;
+    for (const m of this.monsters) {
+      if (m.alive && m.isSchoolSiegeTarget) count += 1;
+    }
+    return count;
+  }
+
+  private hasActiveSchoolSiegeMonsters(): boolean {
+    return this.getSchoolSiegeRemainingCount() > 0;
+  }
+
+  private ensureSchoolSiegeMonsters(): void {
+    if (this.schoolSiegeCleared || this.schoolTeacherOutside || this.liberatedZones.has('desa_sapaan')) {
+      return;
+    }
+    if (this.multiplayerActive && !this.isWorldAuthority()) return;
+
+    const slots: Array<{
+      slot: 0 | 1;
+      type: MonsterType;
+      name: string;
+      x: number;
+      z: number;
+      mobHp: number;
+    }> = [
+      {
+        slot: 0,
+        type: 'minotaur_brute',
+        name: 'Minotaur Penghancur Sekolah',
+        x: -2.55,
+        z: 149.75,
+        mobHp: 3,
+      },
+      {
+        slot: 1,
+        type: 'thorn_goblin',
+        name: 'Goblin Perusak Sekolah',
+        x: -2.75,
+        z: 153.25,
+        mobHp: 3,
+      },
+    ];
+
+    let spawnedAny = false;
+    for (const cfg of slots) {
+      const existing = this.monsters.find(
+        (m) => m.alive && m.isSchoolSiegeTarget && m.schoolSiegeSlot === cfg.slot,
+      );
+      if (existing) continue;
+
+      const spec = MONSTER_SPECS[cfg.type];
+      const groundY = getArchipelagoGroundY(cfg.x, cfg.z);
+      const sy = groundY + spec.hoverY;
+      const mesh = createMonsterMesh(cfg.type, this.palette);
+      mesh.position.set(cfg.x, sy, cfg.z);
+      mesh.rotation.y = Math.atan2(
+        DESA_SCHOOL_ANCHOR.buildingX - cfg.x,
+        DESA_SCHOOL_ANCHOR.teacherZ - cfg.z,
+      );
+
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.95 * spec.baseScale, 1.3 * spec.baseScale, 22),
+        new THREE.MeshBasicMaterial({
+          color: 0xef4444,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.88,
+        }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.06 - spec.hoverY;
+      mesh.add(ring);
+      mesh.userData.combatRing = ring;
+
+      this.nightMonsterSeq += 1;
+      const mId = `school_siege_${cfg.slot}_${this.nightMonsterSeq}`;
+      mesh.userData.monsterId = mId;
+      this.overworldGroup.add(mesh);
+      this.overworldClickables.push(mesh);
+
+      this.monsters.push({
+        id: mId,
+        type: cfg.type,
+        name: cfg.name,
+        zoneId: 'desa_sapaan',
+        homeX: cfg.x,
+        homeZ: cfg.z,
+        x: cfg.x,
+        y: sy,
+        z: cfg.z,
+        maxHp: spec.quizHp,
+        mobHp: cfg.mobHp,
+        maxMobHp: cfg.mobHp,
+        rewardXp: spec.rewardXp,
+        rewardDiamonds: spec.rewardDiamonds,
+        rewardScore: spec.rewardScore,
+        combatOnly: true,
+        isSchoolSiegeTarget: true,
+        schoolSiegeSlot: cfg.slot,
+        isNightMonster: false,
+        aggroActive: false,
+        attackCooldown: 0.8 + cfg.slot * 0.35,
+        windupTimer: -1,
+        lungeTimer: 0,
+        hitFlashTimer: 0,
+        mesh,
+        alive: true,
+        respawnTimer: 0,
+        patrolPhase: cfg.slot * 1.85,
+        angryTimer: 1.5,
+      });
+      spawnedAny = true;
+    }
+    if (spawnedAny) {
+      this.rebuildOverworldMonsterPool();
+    }
+  }
+
+  private animateSchoolSiegeMonsterAtSchool(m: RoamingMonster, dt: number): void {
+    const spec = MONSTER_SPECS[m.type];
+    const targetX = 0.25;
+    const targetZ = DESA_SCHOOL_ANCHOR.teacherZ;
+    const dxS = targetX - m.homeX;
+    const dzS = targetZ - m.homeZ;
+    const lenS = Math.hypot(dxS, dzS) || 1;
+    const cycle = (this.elapsed * 1.15 + m.patrolPhase) % 1;
+    let monMode: 'idle' | 'patrol' | 'windup' | 'attack' | 'shoot' | 'hit' = 'windup';
+    let attackProg = 0;
+    let lungeOffset = 0;
+
+    if (cycle < 0.45) {
+      monMode = 'windup';
+      lungeOffset = -0.14 * Math.sin((cycle / 0.45) * Math.PI);
+    } else if (cycle < 0.78) {
+      monMode = 'attack';
+      attackProg = (cycle - 0.45) / 0.33;
+      lungeOffset = Math.sin(attackProg * Math.PI) * 0.42;
+      if (attackProg > 0.42 && attackProg < 0.68) {
+        this.schoolDoorRattleTimer = Math.max(this.schoolDoorRattleTimer, 0.24);
+      }
+    } else {
+      monMode = 'windup';
+      lungeOffset = 0.06 * Math.sin(this.elapsed * 16 + m.patrolPhase);
+    }
+
+    m.x = m.homeX + (dxS / lenS) * lungeOffset;
+    m.z = m.homeZ + (dzS / lenS) * lungeOffset;
+    const gy = getArchipelagoGroundY(m.x, m.z);
+    m.y = gy + spec.hoverY;
+    m.mesh.position.set(m.x, m.y, m.z);
+    m.mesh.scale.setScalar(spec.baseScale);
+    m.mesh.rotation.y =
+      Math.atan2(dxS, dzS) + Math.sin(this.elapsed * 7.5 + m.patrolPhase) * 0.14;
+    const ring = m.mesh.userData.combatRing as THREE.Object3D | undefined;
+    if (ring) ring.rotation.z += dt * 3.8;
+
+    animateMonsterRig(m.mesh, {
+      mode: monMode,
+      speed: 0,
+      walkPhase: 0,
+      elapsed: this.elapsed,
+      phase: m.patrolPhase,
+      attackProgress: attackProg,
+      dt,
+    });
+  }
+
+  private onSchoolSiegeMonsterMaybeCleared(m: RoamingMonster): void {
+    if (!m.isSchoolSiegeTarget) return;
+    if (!this.monsters.some((om) => om.alive && om.isSchoolSiegeTarget)) {
+      this.schoolSiegeCleared = true;
+      this.schoolDoorRattleTimer = 0;
+      soundEngine.playWin();
+      this.spawnBurst(
+        DESA_SCHOOL_ANCHOR.teacherX + 0.5,
+        getArchipelagoGroundY(DESA_SCHOOL_ANCHOR.teacherX, DESA_SCHOOL_ANCHOR.teacherZ) + 2.0,
+        DESA_SCHOOL_ANCHOR.teacherZ,
+        0x34d399,
+        28,
+      );
+      if (this.villageAmbushState?.active && this.villageAmbushState.stage === 'school_siege') {
+        this.schoolSiegeCelebrationTimer = 1.15;
+        const pName = this.getPlayerDisplayName();
+        const survivors = this.villageAmbushState.npcs.filter(
+          (n) => n.role === 'survivor' && n.alive,
+        );
+        survivors.forEach((n, idx) => {
+          n.shoutLive =
+            idx === 0
+              ? `🎉 Hebat, ${pName}! Kedua monster perusak sekolah hancur!`
+              : '🚪 Ayo kita ketuk pintu agar Ibu Guru Ratna keluar!';
+        });
+        this.showBanner(
+          '🎉 Kedua monster pengamuk di depan sekolah hancur! Sekarang kita temui Ibu Guru Ratna!',
+          4.2,
+        );
+      } else {
+        this.showBanner(
+          '🎉 2 Monster pengamuk di depan sekolah berhasil dihancurkan! Sekarang ketuk pintu Sekolah Desa untuk menemui Ibu Guru Ratna!',
+          4.8,
+        );
+      }
+    } else {
+      this.showBanner(
+        `⚔️ ${m.name} hancur! Tersisa 1 monster lagi yang masih mengancam Sekolah Desa!`,
+        3.2,
+      );
+    }
+  }
+
   private initOverworldMonsters(): void {
     this.monsters = [];
+    this.ensureSchoolSiegeMonsters();
     this.initSeaMonsters();
     this.initSkyMonsters();
     this.rebuildOverworldMonsterPool();
@@ -4143,9 +4464,13 @@ export class RpgWorldEngine {
     const keepAmbushTargets = Boolean(
       this.villageAmbushState?.active && !this.villageAmbushState.resolved,
     );
+    const keepSchoolSiegeTargets = !this.schoolSiegeCleared;
     const preserved: RoamingMonster[] = [];
     for (const m of this.monsters) {
-      if (keepAmbushTargets && m.alive && m.isVillageAmbushTarget) {
+      if (
+        (keepAmbushTargets && m.alive && m.isVillageAmbushTarget) ||
+        (keepSchoolSiegeTargets && m.alive && m.isSchoolSiegeTarget)
+      ) {
         preserved.push(m);
         continue;
       }
@@ -4360,6 +4685,8 @@ export class RpgWorldEngine {
         rewardScore: saved.rewardScore ?? spec.rewardScore,
         combatOnly: isCombat,
         isNightMonster: saved.isNightMonster ?? this.surfaceWaveMode === 'night',
+        isSchoolSiegeTarget: Boolean(saved.isSchoolSiegeTarget),
+        schoolSiegeSlot: saved.schoolSiegeSlot,
         wordIds,
         aggroActive: false,
         attackCooldown: 0.9 + Math.random() * 0.9,
@@ -4570,6 +4897,7 @@ export class RpgWorldEngine {
     this.restoredDefeatedSeaSkyIds.clear();
     this.initSeaMonsters();
     this.initSkyMonsters();
+    this.ensureSchoolSiegeMonsters();
     this.syncShootersForDifficulty(true);
     const zoneTotals: Partial<Record<ZoneId, number>> = {};
     for (const pool of [this.monsters, this.seaMonsters, this.skyMonsters]) {
@@ -4581,6 +4909,7 @@ export class RpgWorldEngine {
     }
     this.nightZoneTotals = zoneTotals;
     this.nightWaveTotal = wave.count;
+    this.ensureSchoolSiegeMonsters();
     this.rebuildOverworldMonsterPool();
     if (this.multiplayerActive && this.hasConnectedPeers && this.isWorldAuthority()) {
       this.emitMultiplayerPacket(this.buildWorldSyncPacket());
@@ -5631,6 +5960,7 @@ export class RpgWorldEngine {
     } else {
       this.clearOverworldNightMonsters();
     }
+    this.ensureSchoolSiegeMonsters();
 
     this.updateOverworldDayNightAtmosphere(0, false);
 
@@ -7156,6 +7486,12 @@ export class RpgWorldEngine {
     this.remoteKillLedger.clear();
     this.remoteHealCooldownByPeer.clear();
     this.schoolGuideActive = false;
+    this.schoolTeacherOutside = false;
+    this.schoolSiegeCleared = false;
+    this.schoolDoorRattleTimer = 0;
+    this.schoolSiegeCelebrationTimer = 0;
+    this.schoolCutscene = null;
+    this.syncSchoolTeacherAndDoorState(true);
     this.lastLockPromptMs = 0;
     this.clearVillagerSchoolCutscene();
     this.clearIslandLiberationCutscene();
@@ -8897,28 +9233,7 @@ export class RpgWorldEngine {
     }
 
     if (this.storyDialog.kind === 'village_school_intro') {
-      const nextStep = this.storyDialog.step + 1;
-      if (nextStep === 1) {
-        this.storyDialog = {
-          kind: 'village_school_intro',
-          step: 1,
-          maxStep: 1,
-          speakerName: 'Ibu Guru Ratna',
-          speakerRole: 'Guru Sekolah Desa Sapaan',
-          speakerKind: 'villagers',
-          villagerArchetypes: ['school_teacher'],
-          speakerSide: 'npc',
-          textEn:
-            'Welcome to Sekolah Desa Sapaan, brave adventurer. I will gladly guide you through every word, meaning, and practice challenge so you are ready to defeat those monsters. Let us begin your lesson right now.',
-          textId:
-            'Selamat datang di Sekolah Desa Sapaan, petualang pemberani. Dengan senang hati Ibu akan membimbingmu mempelajari kosakata, arti, serta latihan tantangannya supaya kamu siap melawan para monster itu. Mari kita mulai belajar sekarang.',
-          accentColor: '#10b981',
-        };
-        soundEngine.playPick();
-        this.pushHud(true);
-      } else {
-        this.finishVillageSchoolIntroAndOpenSchool();
-      }
+      this.advanceVillageSchoolCutscene();
       return;
     }
 
@@ -12105,11 +12420,15 @@ export class RpgWorldEngine {
     amb.stage = 'school_escort';
     amb.timer = 0;
     const survivors = amb.npcs.filter((n) => n.role === 'survivor' && n.alive);
+    const siegeAlive = this.hasActiveSchoolSiegeMonsters();
     survivors.forEach((n, idx) => {
-      n.shoutLive =
-        idx === 0
-          ? '🏫 Ikuti kami menuju Sekolah Desa Sapaan!'
-          : '👩‍🏫 Ayo kita temui Ibu Guru Ratna dahulu!';
+      n.shoutLive = siegeAlive
+        ? idx === 0
+          ? '🏫 Ikuti kami ke Sekolah Desa Sapaan—awas ada monster di depan!'
+          : '⚠️ Hati-hati, sepertinya sekolah Ibu Guru sedang diserang!'
+        : idx === 0
+        ? '🏫 Sekolah sudah aman! Ayo ketuk pintu dengan sopan!'
+        : '👩‍🏫 Mari kita temui Ibu Guru Ratna sekarang!';
     });
     this.phase = 'story';
     this.storyTimer = 0;
@@ -12129,47 +12448,76 @@ export class RpgWorldEngine {
   }
 
   private finishVillageSchoolEscort(): void {
-    const amb = this.villageAmbushState;
-    const tx = DESA_SCHOOL_ANCHOR.teacherX;
-    const tz = DESA_SCHOOL_ANCHOR.teacherZ;
-    const heroStandX = tx - 2.8;
-    const heroStandZ = tz;
-    const heroStandY = getArchipelagoGroundY(heroStandX, heroStandZ);
+    this.startVillageSchoolCutscene('trio');
+  }
 
-    this.heroPos.set(heroStandX, heroStandY, heroStandZ);
+  private getSchoolBeatSequence(mode: 'trio' | 'solo'): VillageSchoolBeat[] {
+    return mode === 'trio'
+      ? [
+          'arrive_knock',
+          'teacher_emerge',
+          'trio_respect_greeting',
+          'teacher_praise_manners',
+          'two_friends_farewell',
+          'student_polite_request',
+          'teacher_lesson_prep',
+        ]
+      : ['arrive_knock', 'teacher_emerge', 'student_polite_request', 'teacher_lesson_prep'];
+  }
+
+  private startVillageSchoolCutscene(mode: 'trio' | 'solo', reopenSchoolAfter = false): void {
+    const tz = DESA_SCHOOL_ANCHOR.teacherZ;
+    const porchX = -0.25;
+    const porchY = getArchipelagoGroundY(porchX, tz) + 0.36;
+
+    this.heroPos.set(porchX, porchY, tz);
     this.heroVel.set(0, 0, 0);
     this.heroVelY = 0;
     this.heroOnGround = true;
-    this.heroYaw = Math.atan2(tx - heroStandX, tz - heroStandZ);
+    this.heroYaw = Math.PI / 2; // Menghadap pintu sekolah (+X)
     this.hero.root.position.copy(this.heroPos);
     this.hero.body.rotation.y = this.heroYaw;
-    this.savedOverworldHeroPos.copy(this.heroPos);
+    this.hero.upperBody.rotation.set(0, 0, 0);
+    this.hero.headGroup.rotation.set(0, 0, 0);
+    this.hero.leftArm.rotation.set(0, 0, 0);
+    this.hero.rightArm.rotation.set(0, 0, 0);
+    this.hero.leftLeg.rotation.set(0, 0, 0);
+    this.hero.rightLeg.rotation.set(0, 0, 0);
 
+    // Guru awalnya berada di dalam kelas di balik pintu tertutup karena takut monster di luar
+    this.schoolDoorAngle = 0;
+    this.schoolDoorTargetAngle = 0;
+    if (this.archipelagoRig?.schoolDoorPivot) {
+      this.archipelagoRig.schoolDoorPivot.rotation.y = 0;
+    }
     if (this.schoolTeacherRig) {
-      this.schoolTeacherRig.root.rotation.y = Math.atan2(heroStandX - tx, heroStandZ - tz);
+      this.schoolTeacherRig.root.visible = false;
+      this.schoolTeacherRig.root.position.set(0.75, getArchipelagoGroundY(0.75, tz) + 0.36, tz);
+      this.schoolTeacherRig.root.rotation.y = -Math.PI / 2;
     }
 
-    if (amb && amb.active) {
+    const amb = this.villageAmbushState;
+    if (mode === 'trio' && amb && amb.active) {
       amb.stage = 'school_talk';
       amb.resolved = false;
       amb.timer = 0;
       const survivors = amb.npcs.filter((n) => n.role === 'survivor' && n.alive);
       const waitCoords: Array<[number, number]> = [
-        [tx - 3.4, tz - 1.55],
-        [tx - 3.4, tz + 1.55],
+        [-2.15, tz - 1.35],
+        [-2.15, tz + 1.35],
       ];
       survivors.forEach((n, idx) => {
-        const [wx, wz] = waitCoords[idx] ?? [tx - 3.4, tz];
+        const [wx, wz] = waitCoords[idx] ?? [-2.15, tz];
         n.x = wx;
         n.z = wz;
         n.y = getArchipelagoGroundY(wx, wz);
-        n.yaw = Math.atan2(tx - wx, tz - wz);
+        n.yaw = Math.atan2(0.55 - wx, tz - wz);
         n.actor.root.position.set(n.x, n.y, n.z);
         n.actor.root.rotation.y = n.yaw;
         n.shoutLive =
           idx === 0
-            ? '👩‍🏫 Ini Sekolah Desa Sapaan!'
-            : '📚 Ibu Guru Ratna siap membimbingmu!';
+            ? '🙏 Kita ketuk pintu dulu dengan sopan'
+            : '🤝 Tunggu sebentar ya sebelum Ibu Guru keluar';
       });
     }
 
@@ -12179,49 +12527,788 @@ export class RpgWorldEngine {
     this.phase = 'story';
     this.storyTimer = 0;
     this.applyCameraVisibilityAndControls();
-    this.updateSideAngleDialogueCamera(
-      this.heroPos.x,
-      this.heroPos.y,
-      this.heroPos.z,
-      tx,
-      getArchipelagoGroundY(tx, tz),
-      tz,
-      1 / 60,
-      true,
-    );
 
-    this.storyDialog = {
-      kind: 'village_school_intro',
-      step: 0,
-      maxStep: 1,
-      speakerName: 'Laras dan Bagas di Hadapan Ibu Guru',
-      speakerRole: 'Memperkenalkanmu kepada Ibu Guru Ratna',
-      speakerKind: 'villagers',
-      villagerArchetypes: ['florist_girl', 'farmer_boy'],
-      speakerSide: 'npc',
-      textEn:
-        'Excuse us, Ibu Guru Ratna. This hero just saved us from the monsters, yet would like your guidance and lessons first so they are ready to defeat every monster across the island.',
-      textId:
-        'Permisi, Ibu Guru Ratna. Pahlawan ini baru saja menyelamatkan kami dari serangan monster, tetapi beliau butuh bimbingan serta pelajaran dari Ibu terlebih dahulu agar lebih siap melawan para monster itu.',
-      accentColor: '#10b981',
+    this.schoolCutscene = {
+      mode,
+      beat: 'arrive_knock',
+      timer: 0,
+      knockCount: 0,
+      doorSfxPlayed: false,
+      bowCount: 0,
+      reopenSchoolAfter,
     };
-    soundEngine.playPick();
-    this.pushHud(true);
+
+    this.applyVillageSchoolBeat('arrive_knock', true);
   }
 
-  private finishVillageSchoolIntroAndOpenSchool(): void {
+  private applyVillageSchoolBeat(beat: VillageSchoolBeat, snapCamera = false): void {
+    const sc = this.schoolCutscene;
+    if (!sc) return;
+    sc.beat = beat;
+    sc.timer = 0;
+    sc.knockCount = 0;
+    sc.doorSfxPlayed = false;
+    sc.bowCount = 0;
+    this.storyTimer = 0;
+
+    const seq = this.getSchoolBeatSequence(sc.mode);
+    const stepIdx = Math.max(0, seq.indexOf(beat));
+    const maxStep = Math.max(0, seq.length - 1);
+    const pName = this.getPlayerDisplayName();
+    const tz = DESA_SCHOOL_ANCHOR.teacherZ;
+    const tx = -1.05;
     const amb = this.villageAmbushState;
-    if (amb && amb.active) {
-      amb.stage = 'awaiting_school_finish';
-      amb.timer = 0;
-      const survivors = amb.npcs.filter((n) => n.role === 'survivor' && n.alive);
+    const survivors =
+      sc.mode === 'trio' && amb && amb.active
+        ? amb.npcs.filter((n) => n.role === 'survivor' && n.alive)
+        : [];
+
+    if (beat === 'arrive_knock') {
+      const porchY = getArchipelagoGroundY(-0.25, tz) + 0.36;
+      this.heroPos.set(-0.25, porchY, tz);
+      this.heroYaw = Math.PI / 2;
+      this.schoolDoorTargetAngle = 0;
+      if (this.schoolTeacherRig) this.schoolTeacherRig.root.visible = false;
+      soundEngine.playDoorKnock();
+      sc.knockCount = 1;
+      this.storyDialog = {
+        kind: 'village_school_intro',
+        step: stepIdx,
+        maxStep,
+        villageSchoolBeat: beat,
+        schoolSceneMode: sc.mode,
+        sceneTitle: 'Tata Krama Bertamu · Mengetuk Pintu Sekolah',
+        speakerName: pName,
+        speakerRole: 'Murid · Mengetuk Pintu dengan Sopan',
+        speakerKind: 'hero',
+        speakerSide: 'hero',
+        textEn:
+          sc.mode === 'trio'
+            ? 'Knock, knock, knock... Excuse us, Ibu Guru Ratna. Good day, may we politely ask permission to greet you and learn English together?'
+            : 'Knock, knock, knock... Excuse me, Ibu Guru Ratna. Good day, I am your student knocking politely to ask permission to learn with you.',
+        textId:
+          sc.mode === 'trio'
+            ? 'Tok, tok, tok... Permisi, selamat siang Ibu Guru Ratna. Mohon maaf mengganggu, saya dan kedua warga mengetuk pintu dengan sopan untuk memohon izin bertemu serta belajar bersama Ibu.'
+            : 'Tok, tok, tok... Permisi, selamat siang Ibu Guru Ratna. Saya murid Ibu mengetuk pintu dengan sopan untuk memohon izin bertemu dan belajar bersama Ibu.',
+        accentColor: '#f59e0b',
+      };
+    } else if (beat === 'teacher_emerge') {
+      this.schoolDoorTargetAngle = -1.68;
+      soundEngine.playDoorCreak();
+      sc.doorSfxPlayed = true;
+      if (this.schoolTeacherRig) {
+        this.schoolTeacherRig.root.visible = true;
+        this.schoolTeacherRig.root.position.set(0.72, getArchipelagoGroundY(0.72, tz) + 0.36, tz);
+        this.schoolTeacherRig.root.rotation.y = -Math.PI / 2;
+      }
       survivors.forEach((n, idx) => {
         n.shoutLive =
           idx === 0
+            ? '🙇 Mundur sejenak agar Ibu Guru leluasa keluar'
+            : '👩‍🏫 Syukurlah Ibu Guru keluar dengan aman!';
+      });
+      this.storyDialog = {
+        kind: 'village_school_intro',
+        step: stepIdx,
+        maxStep,
+        villageSchoolBeat: beat,
+        schoolSceneMode: sc.mode,
+        sceneTitle: 'Ibu Guru Keluar Membuka Pintu',
+        speakerName: 'Ibu Guru Ratna',
+        speakerRole: 'Guru Sekolah Desa Sapaan',
+        speakerKind: 'villagers',
+        villagerArchetypes: ['school_teacher'],
+        speakerSide: 'npc',
+        textEn:
+          'Creak... Forgive me for locking the door—those two furious monsters were pounding right outside trying to destroy our schoolhouse! Thank you for defeating them, knocking first, and stepping back so politely.',
+        textId:
+          'Kriet... Maaf Ibu mengunci pintu kelas karena dua monster tadi mengamuk tepat di depan hendak menghancurkan sekolah kita! Terima kasih sudah menghancurkan mereka, mengetuk pintu dahulu, dan mundur memberi ruang dengan begitu santun.',
+        accentColor: '#10b981',
+      };
+    } else if (beat === 'trio_respect_greeting') {
+      const hy = getArchipelagoGroundY(-2.45, tz);
+      this.heroPos.set(-2.45, hy, tz);
+      this.heroYaw = Math.atan2(tx - (-2.45), tz - tz);
+      if (this.schoolTeacherRig) {
+        this.schoolTeacherRig.root.visible = true;
+        this.schoolTeacherRig.root.position.set(tx, getArchipelagoGroundY(tx, tz), tz);
+        this.schoolTeacherRig.root.rotation.y = -Math.PI / 2;
+      }
+      const trioSpots: Array<[number, number]> = [
+        [-2.25, tz - 1.32],
+        [-2.25, tz + 1.32],
+      ];
+      survivors.forEach((n, idx) => {
+        const [wx, wz] = trioSpots[idx] ?? [-2.25, tz];
+        n.x = wx;
+        n.z = wz;
+        n.y = getArchipelagoGroundY(wx, wz);
+        n.yaw = Math.atan2(tx - wx, tz - wz);
+        n.shoutLive =
+          idx === 0
+            ? '🤝 Salam hormat & jabat tangan santun, Ibu Guru'
+            : '🙏 Mohon bimbingan tata bahasa untuk pahlawan kami';
+      });
+      soundEngine.playRespectfulBow();
+      sc.bowCount = 1;
+      this.storyDialog = {
+        kind: 'village_school_intro',
+        step: stepIdx,
+        maxStep,
+        villageSchoolBeat: beat,
+        schoolSceneMode: sc.mode,
+        sceneTitle: 'Adab Bertemu Guru · Salaman & Tutur Kata Santun',
+        speakerName: 'Laras, Bagas, dan Murid',
+        speakerRole: 'Menghaturkan Salam & Salaman Penuh Hormat',
+        speakerKind: 'villagers',
+        villagerArchetypes: ['florist_girl', 'farmer_boy'],
+        speakerSide: 'npc',
+        textEn:
+          `Respectfully shaking hands and bowing gently—Good morning, Ibu Guru Ratna. ${pName} rescued us from the monsters, yet humbly came with proper manners to ask your guidance first.`,
+        textId:
+          `Dengan membungkuk takzim dan bersalaman penuh hormat: "Selamat pagi, Ibu Guru Ratna. Mohon maaf, ${pName} baru saja menolong kami dari monster, namun ia rendah hati ingin memohon restu dan bimbingan ilmu dari Ibu terlebih dahulu."`,
+        accentColor: '#10b981',
+      };
+    } else if (beat === 'teacher_praise_manners') {
+      survivors.forEach((n, idx) => {
+        n.shoutLive =
+          idx === 0
+            ? '✨ Mendengarkan nasihat Ibu Guru dengan takzim'
+            : '📘 Tata krama & tata bahasa saling melengkapi';
+      });
+      soundEngine.playPick();
+      this.storyDialog = {
+        kind: 'village_school_intro',
+        step: stepIdx,
+        maxStep,
+        villageSchoolBeat: beat,
+        schoolSceneMode: sc.mode,
+        sceneTitle: 'Pujian Guru atas Tata Krama & Sopan Santun',
+        speakerName: 'Ibu Guru Ratna',
+        speakerRole: 'Guru Sekolah Desa Sapaan',
+        speakerKind: 'villagers',
+        villagerArchetypes: ['school_teacher'],
+        speakerSide: 'npc',
+        textEn:
+          'What admirable etiquette from all three of you! Knocking softly, speaking with gentle grammar, and greeting your teacher with sincere respect show true character.',
+        textId:
+          'Alangkah elok adab kalian bertiga! Mengetuk pintu dahulu, bertutur kata halus dengan tata bahasa yang rapi, serta bersalaman penuh hormat mencerminkan pribadi yang berilmu dan berakhlak.',
+        accentColor: '#10b981',
+      };
+    } else if (beat === 'two_friends_farewell') {
+      survivors.forEach((n, idx) => {
+        n.shoutLive =
+          idx === 0
+            ? `🙏 Permisi Ibu Guru & ${pName}, kami pamit dulu!`
+            : '👋 Selamat belajar, semoga ilmunya berkah!';
+      });
+      soundEngine.playRespectfulBow();
+      this.storyDialog = {
+        kind: 'village_school_intro',
+        step: stepIdx,
+        maxStep,
+        villageSchoolBeat: beat,
+        schoolSceneMode: sc.mode,
+        sceneTitle: 'Dua Warga Berpamitan dengan Santun',
+        speakerName: 'Laras dan Bagas',
+        speakerRole: 'Berpamitan Agar Tidak Mengganggu Pelajaran',
+        speakerKind: 'villagers',
+        villagerArchetypes: ['florist_girl', 'farmer_boy'],
+        speakerSide: 'npc',
+        textEn:
+          `Excuse us, Ibu Guru Ratna and ${pName}. So we do not disturb your lesson, the two of us will respectfully take our leave now. Study well!`,
+        textId:
+          `Permisi, Ibu Guru Ratna dan ${pName}. Agar tidak mengganggu kekhusyukan belajar, kami berdua mohon pamit undur diri dahulu. Selamat menimba ilmu bersama Ibu Guru!`,
+        accentColor: '#10b981',
+      };
+    } else if (beat === 'student_polite_request') {
+      // Pastikan hanya Player (murid) dan Ibu Guru Ratna berdua di depan sekolah!
+      if (amb && amb.active) {
+        const restCoords: Array<[number, number]> = [
+          [-2.6, 138.2],
+          [-1.0, 136.8],
+        ];
+        survivors.forEach((n, idx) => {
+          const [rx, rz] = restCoords[idx] ?? [-2.4, 137.5];
+          n.x = rx;
+          n.z = rz;
+          n.y = getArchipelagoGroundY(rx, rz);
+          n.yaw = Math.atan2(this.heroPos.x - rx, this.heroPos.z - rz);
+          n.actor.root.position.set(n.x, n.y, n.z);
+          n.actor.root.rotation.y = n.yaw;
+          n.shoutLive = '🏡 Menunggu di alun-alun desa sambil memberi ruang belajar';
+        });
+      }
+      if (this.schoolTeacherRig) {
+        this.schoolTeacherRig.root.visible = true;
+        this.schoolTeacherRig.root.position.set(tx, getArchipelagoGroundY(tx, tz), tz);
+        this.schoolTeacherRig.root.rotation.y = -Math.PI / 2;
+      }
+      this.schoolDoorTargetAngle = -1.68;
+      soundEngine.playRespectfulBow();
+      sc.bowCount = 1;
+      this.storyDialog = {
+        kind: 'village_school_intro',
+        step: stepIdx,
+        maxStep,
+        villageSchoolBeat: beat,
+        schoolSceneMode: sc.mode,
+        sceneTitle: 'Video Percakapan Murid & Guru · Salaman Penuh Hormat',
+        speakerName: `${pName} (Murid)`,
+        speakerRole: 'Memohon Ilmu dengan Tata Bahasa & Sopan Santun',
+        speakerKind: 'hero',
+        speakerSide: 'hero',
+        textEn:
+          'Pardon me, Ibu Guru Ratna. As your student, may I respectfully request your guidance in proper English grammar, polite greetings like "Excuse me", "Please", and "Thank you", and respectful speaking?',
+        textId:
+          'Mohon izin, Ibu Guru Ratna. Saya sebagai murid Ibu memohon bimbingan mengenai tata bahasa Inggris yang benar, ungkapan sopan santun seperti "Excuse me", "Please", dan "Thank you", serta cara bertutur yang penuh hormat.',
+        accentColor: '#38bdf8',
+      };
+    } else {
+      soundEngine.playPick();
+      this.storyDialog = {
+        kind: 'village_school_intro',
+        step: stepIdx,
+        maxStep,
+        villageSchoolBeat: beat,
+        schoolSceneMode: sc.mode,
+        sceneTitle: 'Pembelajaran Sekolah Desa Sapaan Dimulai',
+        speakerName: 'Ibu Guru Ratna',
+        speakerRole: 'Guru Sekolah Desa Sapaan',
+        speakerKind: 'villagers',
+        villagerArchetypes: ['school_teacher'],
+        speakerSide: 'npc',
+        textEn:
+          `With pleasure, my polite student ${pName}. Your humble manners, thoughtful grammar, and sincere respect make you truly ready to learn. Come, let us begin our lesson right now!`,
+        textId:
+          `Dengan senang hati, Nak ${pName}. Tutur katamu yang tertib, adab salamanmu yang penuh hormat, dan semangat belajarmu membuatmu siap menerima ilmu. Mari kita mulai pembelajaran sekarang!`,
+        accentColor: '#10b981',
+      };
+    }
+
+    if (snapCamera) {
+      this.updateVillageSchoolCutscene(1 / 60, true);
+    }
+    this.pushHud(true);
+  }
+
+  private advanceVillageSchoolCutscene(): void {
+    const sc = this.schoolCutscene;
+    if (!sc) {
+      this.finishVillageSchoolIntroAndOpenSchool();
+      return;
+    }
+    const seq = this.getSchoolBeatSequence(sc.mode);
+    const idx = seq.indexOf(sc.beat);
+    if (idx >= 0 && idx + 1 < seq.length) {
+      this.applyVillageSchoolBeat(seq[idx + 1], false);
+    } else {
+      this.finishVillageSchoolIntroAndOpenSchool();
+    }
+  }
+
+  private updateVillageSchoolCutscene(dt: number, snapCamera = false): void {
+    const sc = this.schoolCutscene;
+    if (!sc) return;
+    sc.timer += dt;
+    const t = sc.timer;
+    const tz = DESA_SCHOOL_ANCHOR.teacherZ;
+    const tx = -1.05;
+    const amb = this.villageAmbushState;
+    const survivors =
+      sc.mode === 'trio' && amb && amb.active
+        ? amb.npcs.filter((n) => n.role === 'survivor' && n.alive)
+        : [];
+
+    // Smoothly animate hinged door toward target angle
+    this.schoolDoorAngle = THREE.MathUtils.damp(
+      this.schoolDoorAngle,
+      this.schoolDoorTargetAngle,
+      8.5,
+      dt,
+    );
+    if (this.archipelagoRig?.schoolDoorPivot) {
+      this.archipelagoRig.schoolDoorPivot.rotation.y = this.schoolDoorAngle;
+    }
+
+    const hBlink = computeBlinkScale(this.elapsed, 0.25);
+    this.hero.leftEye.scale.y = hBlink;
+    this.hero.rightEye.scale.y = hBlink;
+
+    // Reset neutral base before applying beat-specific expressive adab poses
+    let heroTargetUpperX = 0.04;
+    let heroTargetHeadX = -0.04;
+    let heroTargetHeadY = 0;
+    let heroTargetRightArmX = -0.22;
+    let heroTargetRightArmZ = -0.18;
+    let heroTargetLeftArmX = -0.2;
+    let heroTargetLeftArmZ = 0.18;
+
+    let teacherVisible = this.schoolTeacherRig?.root.visible ?? false;
+    let teacherX = this.schoolTeacherRig?.root.position.x ?? tx;
+    let teacherY = this.schoolTeacherRig?.root.position.y ?? getArchipelagoGroundY(tx, tz);
+    let teacherYaw = -Math.PI / 2;
+    let teacherUpperX = 0.02;
+    let teacherHeadX = 0;
+    let teacherHeadY = 0;
+    let teacherRightArmX = this.schoolTeacherRig?.baseRightArmX ?? -0.15;
+    let teacherLeftArmX = -0.15;
+    let teacherWalkSwing = 0;
+
+    let focusX = (this.heroPos.x + tx) * 0.5;
+    let focusY = getArchipelagoGroundY(tx, tz) + 1.25;
+    let focusZ: number = tz;
+    let camOffX = -2.45;
+    let camOffY = 1.9;
+    let camOffZ = -3.45;
+
+    if (sc.beat === 'arrive_knock') {
+      const porchY = getArchipelagoGroundY(-0.25, tz) + 0.36;
+      this.heroPos.set(-0.25, porchY, tz);
+      this.heroYaw = Math.PI / 2;
+      // 3 distinct knock cycles in first 1.5s
+      const knockCycle = t < 1.65 ? Math.max(0, Math.sin((t / 0.55) * Math.PI * 2)) : 0;
+      heroTargetUpperX = 0.14;
+      heroTargetRightArmX = -1.25 - knockCycle * 0.45;
+      heroTargetRightArmZ = -0.06;
+      heroTargetLeftArmX = -0.35;
+      heroTargetLeftArmZ = 0.25;
+      focusX = 0.1;
+      focusY = porchY + 1.15;
+      focusZ = tz;
+      camOffX = -2.8;
+      camOffY = 1.85;
+      camOffZ = sc.mode === 'trio' ? -4.25 : -3.45;
+
+      survivors.forEach((n, idx) => {
+        n.y = getArchipelagoGroundY(n.x, n.z);
+        n.yaw = Math.atan2(0.5 - n.x, tz - n.z);
+        n.actor.root.position.set(n.x, n.y, n.z);
+        n.actor.root.rotation.y = n.yaw;
+        n.actor.bodyPivot.rotation.x = 0.08;
+        n.actor.headGroup.rotation.x = 0.06;
+        n.actor.leftArm.rotation.x = -0.45;
+        n.actor.rightArm.rotation.x = -0.45;
+        n.actor.leftArm.rotation.z = 0.26;
+        n.actor.rightArm.rotation.z = -0.26;
+        const vb = computeBlinkScale(this.elapsed, idx * 1.6);
+        n.actor.leftEye.scale.y = vb;
+        n.actor.rightEye.scale.y = vb;
+      });
+    } else if (sc.beat === 'teacher_emerge') {
+      // Hero steps back politely off porch so teacher has space
+      const stepBackP = THREE.MathUtils.clamp(t / 0.95, 0, 1);
+      const easeStepBack = 1 - Math.pow(1 - stepBackP, 2);
+      const hx = THREE.MathUtils.lerp(-0.25, -2.35, easeStepBack);
+      const stepUp = stepBackP < 0.35 ? 0.36 * (1 - stepBackP / 0.35) : 0;
+      this.heroPos.set(hx, getArchipelagoGroundY(hx, tz) + stepUp, tz);
+      this.heroYaw = Math.PI / 2;
+      if (stepBackP < 0.96) {
+        this.walkCycle += dt * 9.5;
+        const sw = Math.sin(this.walkCycle) * 0.42;
+        this.hero.leftLeg.rotation.x = sw;
+        this.hero.rightLeg.rotation.x = -sw;
+      } else {
+        this.hero.leftLeg.rotation.x = THREE.MathUtils.damp(this.hero.leftLeg.rotation.x, 0, 10, dt);
+        this.hero.rightLeg.rotation.x = THREE.MathUtils.damp(this.hero.rightLeg.rotation.x, 0, 10, dt);
+      }
+      heroTargetUpperX = stepBackP > 0.7 ? 0.16 : 0.05;
+      heroTargetHeadX = stepBackP > 0.7 ? 0.12 : 0;
+
+      // Teacher emerges cautiously from inside classroom (x=0.72 -> x=-1.05)
+      teacherVisible = true;
+      const walkOutP = THREE.MathUtils.clamp((t - 0.35) / 1.45, 0, 1);
+      const easeOut = 1 - Math.pow(1 - walkOutP, 2);
+      teacherX = THREE.MathUtils.lerp(0.72, tx, easeOut);
+      const thresholdLift = walkOutP < 0.45 ? 0.36 * (1 - walkOutP / 0.45) : 0;
+      teacherY = getArchipelagoGroundY(teacherX, tz) + thresholdLift;
+      teacherYaw = -Math.PI / 2;
+      if (walkOutP > 0.02 && walkOutP < 0.98) {
+        teacherWalkSwing = Math.sin(t * 10.5) * 0.45;
+      }
+      // Nervous look left/right right after stepping out, then calm smile
+      teacherHeadY = walkOutP < 0.85 ? Math.sin(t * 7.2) * 0.48 : Math.sin(this.elapsed * 2.0) * 0.08;
+      teacherUpperX = walkOutP >= 0.85 ? 0.06 : 0.02;
+      teacherRightArmX = walkOutP >= 0.85 ? -0.58 + Math.sin(this.elapsed * 5.2) * 0.18 : -0.35;
+
+      survivors.forEach((n, idx) => {
+        n.y = getArchipelagoGroundY(n.x, n.z);
+        n.yaw = Math.atan2(teacherX - n.x, tz - n.z);
+        n.actor.root.position.set(n.x, n.y, n.z);
+        n.actor.root.rotation.y = n.yaw;
+        n.actor.bodyPivot.rotation.x = 0.14;
+        n.actor.headGroup.rotation.x = 0.08;
+        const vb = computeBlinkScale(this.elapsed, idx * 1.6);
+        n.actor.leftEye.scale.y = vb;
+        n.actor.rightEye.scale.y = vb;
+      });
+      focusX = -0.75;
+      focusZ = tz;
+      camOffX = -3.1;
+      camOffY = 2.1;
+      camOffZ = -4.25;
+    } else if (sc.beat === 'trio_respect_greeting') {
+      // Sequential respectful bow + salaman: Laras (0..1.35), Bagas (1.35..2.7), Hero (2.7..4.1)
+      if (t >= 1.35 && sc.bowCount < 2) {
+        sc.bowCount = 2;
+        soundEngine.playRespectfulBow();
+      }
+      if (t >= 2.7 && sc.bowCount < 3) {
+        sc.bowCount = 3;
+        soundEngine.playRespectfulBow();
+      }
+
+      const larasSalim = t < 1.35 ? Math.sin((t / 1.35) * Math.PI) : 0;
+      const bagasSalim = t >= 1.35 && t < 2.7 ? Math.sin(((t - 1.35) / 1.35) * Math.PI) : 0;
+      const heroSalim = t >= 2.7 && t < 4.15 ? Math.sin(((t - 2.7) / 1.45) * Math.PI) : 0;
+
+      const hx = THREE.MathUtils.lerp(-2.45, -1.95, heroSalim);
+      this.heroPos.set(hx, getArchipelagoGroundY(hx, tz), tz);
+      this.heroYaw = Math.PI / 2;
+      heroTargetUpperX = 0.08 + heroSalim * 0.4;
+      heroTargetHeadX = 0.04 + heroSalim * 0.34;
+      heroTargetRightArmX = -0.28 - heroSalim * 0.85;
+      heroTargetRightArmZ = -0.16 + heroSalim * 0.14;
+      heroTargetLeftArmX = -0.32 - heroSalim * 0.25;
+
+      teacherVisible = true;
+      teacherX = tx;
+      teacherY = getArchipelagoGroundY(tx, tz);
+      const teacherLeanTargetZ =
+        larasSalim > 0.1 ? tz - 1.25 : bagasSalim > 0.1 ? tz + 1.25 : tz;
+      teacherYaw = Math.atan2(-2.2 - tx, teacherLeanTargetZ - tz);
+      const anySalim = Math.max(larasSalim, bagasSalim, heroSalim);
+      teacherRightArmX = -0.25 - anySalim * 0.85;
+      teacherHeadX = anySalim * 0.14;
+
+      const trioBase: Array<[number, number, number]> = [
+        [-2.25, tz - 1.32, larasSalim],
+        [-2.25, tz + 1.32, bagasSalim],
+      ];
+      survivors.forEach((n, idx) => {
+        const [bx, bz, sEnv] = trioBase[idx] ?? [-2.25, tz, 0];
+        n.x = THREE.MathUtils.lerp(bx, tx - 0.85, sEnv * 0.55);
+        n.z = THREE.MathUtils.lerp(bz, tz, sEnv * 0.42);
+        n.y = getArchipelagoGroundY(n.x, n.z);
+        n.yaw = Math.atan2(tx - n.x, tz - n.z);
+        n.actor.root.position.set(n.x, n.y, n.z);
+        n.actor.root.rotation.y = n.yaw;
+        n.actor.bodyPivot.rotation.x = 0.06 + sEnv * 0.38;
+        n.actor.headGroup.rotation.x = 0.04 + sEnv * 0.3;
+        n.actor.rightArm.rotation.x = -0.26 - sEnv * 0.86;
+        n.actor.leftArm.rotation.x = -0.28 - sEnv * 0.22;
+        n.actor.leftArm.rotation.z = 0.22;
+        n.actor.rightArm.rotation.z = -0.2 + sEnv * 0.16;
+        const vb = computeBlinkScale(this.elapsed, idx * 1.6);
+        n.actor.leftEye.scale.y = vb;
+        n.actor.rightEye.scale.y = vb;
+      });
+
+      focusX = -1.75;
+      camOffX = -3.15;
+      camOffY = 2.05;
+      camOffZ = -4.15;
+    } else if (sc.beat === 'teacher_praise_manners') {
+      this.heroPos.set(-2.45, getArchipelagoGroundY(-2.45, tz), tz);
+      this.heroYaw = Math.PI / 2;
+      heroTargetUpperX = 0.08;
+      heroTargetHeadX = Math.max(0, Math.sin(this.elapsed * 3.1)) * 0.1;
+      heroTargetLeftArmX = -0.4;
+      heroTargetRightArmX = -0.4;
+      heroTargetLeftArmZ = 0.24;
+      heroTargetRightArmZ = -0.24;
+
+      teacherVisible = true;
+      teacherX = tx;
+      teacherY = getArchipelagoGroundY(tx, tz);
+      teacherYaw = -Math.PI / 2 + Math.sin(this.elapsed * 1.6) * 0.16;
+      teacherRightArmX = -0.68 + Math.sin(this.elapsed * 5.8) * 0.24;
+      teacherLeftArmX = -0.42 + Math.cos(this.elapsed * 4.5) * 0.15;
+      teacherHeadX = Math.sin(this.elapsed * 3.6) * 0.08;
+
+      const trioBase: Array<[number, number]> = [
+        [-2.25, tz - 1.32],
+        [-2.25, tz + 1.32],
+      ];
+      survivors.forEach((n, idx) => {
+        const [bx, bz] = trioBase[idx] ?? [-2.25, tz];
+        n.x = bx;
+        n.z = bz;
+        n.y = getArchipelagoGroundY(bx, bz);
+        n.yaw = Math.atan2(tx - bx, tz - bz);
+        n.actor.root.position.set(n.x, n.y, n.z);
+        n.actor.root.rotation.y = n.yaw;
+        n.actor.bodyPivot.rotation.x = 0.06;
+        n.actor.headGroup.rotation.x = Math.max(0, Math.sin(this.elapsed * 3.2 + idx)) * 0.1;
+        n.actor.leftArm.rotation.x = -0.35;
+        n.actor.rightArm.rotation.x = -0.35;
+        n.actor.leftArm.rotation.z = 0.24;
+        n.actor.rightArm.rotation.z = -0.24;
+        const vb = computeBlinkScale(this.elapsed, idx * 1.6);
+        n.actor.leftEye.scale.y = vb;
+        n.actor.rightEye.scale.y = vb;
+      });
+
+      focusX = -1.75;
+      camOffX = -3.1;
+      camOffY = 2.05;
+      camOffZ = -4.1;
+    } else if (sc.beat === 'two_friends_farewell') {
+      // 0..1.1s bow goodbye, 1.1s+ turn & actually walk away down the footpath toward village square!
+      const bowEnv = t < 1.1 ? Math.sin((t / 1.1) * Math.PI) : 0;
+      const walkP = THREE.MathUtils.clamp((t - 1.1) / 3.4, 0, 1);
+
+      this.heroPos.set(-2.4, getArchipelagoGroundY(-2.4, tz), tz);
+      this.heroYaw = Math.atan2(-2.2 - (-2.4), 142 - tz);
+      heroTargetUpperX = 0.05 + bowEnv * 0.22;
+      heroTargetRightArmX = -1.65 + Math.sin(this.elapsed * 7.2) * 0.22;
+      heroTargetRightArmZ = -0.45;
+
+      teacherVisible = true;
+      teacherX = tx;
+      teacherY = getArchipelagoGroundY(tx, tz);
+      teacherYaw = Math.atan2(-2.2 - tx, 144 - tz);
+      teacherRightArmX = -1.45 + Math.sin(this.elapsed * 6.5) * 0.22;
+
+      const startSpots: Array<[number, number]> = [
+        [-2.25, tz - 1.32],
+        [-2.25, tz + 1.32],
+      ];
+      const departTargets: Array<[number, number]> = [
+        [-2.85, 136.5],
+        [-1.35, 135.0],
+      ];
+      let sumSX = 0;
+      let sumSZ = 0;
+      survivors.forEach((n, idx) => {
+        const [sx, sz] = startSpots[idx] ?? [-2.25, tz];
+        const [ex, ez] = departTargets[idx] ?? [-2.2, 136.0];
+        n.x = THREE.MathUtils.lerp(sx, ex, walkP);
+        n.z = THREE.MathUtils.lerp(sz, ez, walkP);
+        n.y = getArchipelagoGroundY(n.x, n.z);
+        if (walkP <= 0.02 || walkP >= 0.98) {
+          n.yaw = Math.atan2(tx - n.x, tz - n.z);
+          n.actor.leftLeg.rotation.x = 0;
+          n.actor.rightLeg.rotation.x = 0;
+          n.actor.bodyPivot.rotation.x = 0.06 + bowEnv * 0.36;
+          n.actor.headGroup.rotation.x = bowEnv * 0.28;
+          n.actor.rightArm.rotation.x = -1.55 + Math.sin(this.elapsed * 7.5 + idx) * 0.24;
+          n.actor.leftArm.rotation.x = -0.28;
+        } else {
+          n.yaw = Math.atan2(ex - sx, ez - sz);
+          n.actor.walkPhase += dt * 10.5;
+          const sw = Math.sin(n.actor.walkPhase) * 0.6;
+          n.actor.leftLeg.rotation.x = sw;
+          n.actor.rightLeg.rotation.x = -sw;
+          n.actor.leftArm.rotation.x = -sw * 0.55;
+          n.actor.rightArm.rotation.x = sw * 0.55;
+          n.actor.bodyPivot.position.y = Math.abs(Math.sin(n.actor.walkPhase)) * 0.06;
+          n.actor.bodyPivot.rotation.x = 0.06;
+          n.actor.headGroup.rotation.x = 0;
+        }
+        n.actor.root.position.set(n.x, n.y, n.z);
+        n.actor.root.rotation.y = n.yaw;
+        const vb = computeBlinkScale(this.elapsed, idx * 1.6);
+        n.actor.leftEye.scale.y = vb;
+        n.actor.rightEye.scale.y = vb;
+        sumSX += n.x;
+        sumSZ += n.z;
+      });
+
+      const midDepartZ = survivors.length > 0 ? sumSZ / survivors.length : tz - 5;
+      focusX = survivors.length > 0 ? THREE.MathUtils.lerp(-1.8, sumSX / survivors.length, 0.35) : -1.8;
+      focusZ = THREE.MathUtils.lerp(tz, midDepartZ, walkP * 0.65);
+      camOffX = -4.2;
+      camOffY = 2.45;
+      camOffZ = -4.6;
+    } else if (sc.beat === 'student_polite_request') {
+      // Intimate 2-person conversation video: student steps gently in, bows & salaman, then speaks politely!
+      const salimEnv = t < 1.65 ? Math.sin((t / 1.65) * Math.PI) : 0;
+      const hx = THREE.MathUtils.lerp(-2.35, -1.9, salimEnv * 0.72);
+      this.heroPos.set(hx, getArchipelagoGroundY(hx, tz), tz);
+      this.heroYaw = Math.PI / 2;
+
+      if (t < 1.65) {
+        heroTargetUpperX = 0.08 + salimEnv * 0.42;
+        heroTargetHeadX = 0.04 + salimEnv * 0.34;
+        heroTargetRightArmX = -0.32 - salimEnv * 0.86;
+        heroTargetRightArmZ = -0.14 + salimEnv * 0.12;
+        heroTargetLeftArmX = -0.32 - salimEnv * 0.2;
+      } else {
+        // Polite speaking posture after salaman
+        const talkBeat = Math.sin(this.elapsed * 6.4);
+        heroTargetUpperX = 0.06 + Math.sin(this.elapsed * 3.8) * 0.04;
+        heroTargetHeadX = -0.06 + talkBeat * 0.06;
+        heroTargetHeadY = Math.sin(this.elapsed * 2.2) * 0.08;
+        heroTargetRightArmX = -0.72 + talkBeat * 0.24;
+        heroTargetRightArmZ = -0.22;
+        heroTargetLeftArmX = -0.36 - Math.cos(this.elapsed * 4.2) * 0.16;
+      }
+
+      teacherVisible = true;
+      teacherX = tx;
+      teacherY = getArchipelagoGroundY(tx, tz);
+      teacherYaw = -Math.PI / 2;
+      teacherRightArmX = t < 1.65 ? -0.25 - salimEnv * 0.84 : -0.32;
+      teacherHeadX = t < 1.65 ? salimEnv * 0.16 : Math.max(0, Math.sin(this.elapsed * 2.9)) * 0.08;
+
+      focusX = (this.heroPos.x + teacherX) * 0.5;
+      camOffX = -2.2;
+      camOffY = 1.72;
+      camOffZ = -3.15;
+    } else {
+      // teacher_lesson_prep: Teacher welcomes student & motions toward classroom
+      this.heroPos.set(-2.25, getArchipelagoGroundY(-2.25, tz), tz);
+      this.heroYaw = Math.PI / 2;
+      heroTargetUpperX = 0.06;
+      heroTargetHeadX = Math.max(0, Math.sin(this.elapsed * 3.0)) * 0.12;
+      heroTargetLeftArmX = -0.3;
+      heroTargetRightArmX = -0.3;
+
+      teacherVisible = true;
+      teacherX = tx;
+      teacherY = getArchipelagoGroundY(tx, tz);
+      teacherYaw = -Math.PI / 2;
+      teacherUpperX = 0.04 + Math.sin(this.elapsed * 3.6) * 0.04;
+      teacherRightArmX = -0.78 + Math.sin(this.elapsed * 6.2) * 0.28;
+      teacherLeftArmX = -0.45 + Math.cos(this.elapsed * 4.8) * 0.16;
+      teacherHeadX = Math.sin(this.elapsed * 4.0) * 0.08;
+
+      focusX = (this.heroPos.x + teacherX) * 0.5;
+      camOffX = -2.25;
+      camOffY = 1.75;
+      camOffZ = -3.2;
+    }
+
+    // Apply hero smooth transforms
+    this.hero.root.position.copy(this.heroPos);
+    this.hero.body.rotation.y = this.heroYaw;
+    const breathSy = 1 + Math.sin(this.elapsed * 2.6) * 0.03;
+    const breathSxz = 1 / Math.sqrt(breathSy);
+    this.hero.body.scale.set(breathSxz, breathSy, breathSxz);
+    this.hero.upperBody.rotation.x = THREE.MathUtils.damp(this.hero.upperBody.rotation.x, heroTargetUpperX, 12, dt);
+    this.hero.headGroup.rotation.x = THREE.MathUtils.damp(this.hero.headGroup.rotation.x, heroTargetHeadX, 12, dt);
+    this.hero.headGroup.rotation.y = THREE.MathUtils.damp(this.hero.headGroup.rotation.y, heroTargetHeadY, 12, dt);
+    this.hero.rightArm.rotation.x = THREE.MathUtils.damp(this.hero.rightArm.rotation.x, heroTargetRightArmX, 14, dt);
+    this.hero.rightArm.rotation.z = THREE.MathUtils.damp(this.hero.rightArm.rotation.z, heroTargetRightArmZ, 12, dt);
+    this.hero.leftArm.rotation.x = THREE.MathUtils.damp(this.hero.leftArm.rotation.x, heroTargetLeftArmX, 12, dt);
+    this.hero.leftArm.rotation.z = THREE.MathUtils.damp(this.hero.leftArm.rotation.z, heroTargetLeftArmZ, 12, dt);
+    if (sc.beat !== 'teacher_emerge') {
+      this.hero.leftLeg.rotation.x = THREE.MathUtils.damp(this.hero.leftLeg.rotation.x, 0, 10, dt);
+      this.hero.rightLeg.rotation.x = THREE.MathUtils.damp(this.hero.rightLeg.rotation.x, 0, 10, dt);
+    }
+
+    // Apply teacher transforms
+    if (this.schoolTeacherRig) {
+      this.schoolTeacherRig.root.visible = teacherVisible;
+      if (teacherVisible) {
+        this.schoolTeacherRig.root.position.set(teacherX, teacherY, tz);
+        this.schoolTeacherRig.root.rotation.y = teacherYaw;
+        const tBlink = computeBlinkScale(this.elapsed, 1.35);
+        this.schoolTeacherRig.leftEye.scale.y = tBlink;
+        this.schoolTeacherRig.rightEye.scale.y = tBlink;
+        this.schoolTeacherRig.upperBody.rotation.x = THREE.MathUtils.damp(
+          this.schoolTeacherRig.upperBody.rotation.x,
+          teacherUpperX,
+          10,
+          dt,
+        );
+        this.schoolTeacherRig.headGroup.rotation.x = THREE.MathUtils.damp(
+          this.schoolTeacherRig.headGroup.rotation.x,
+          teacherHeadX,
+          10,
+          dt,
+        );
+        this.schoolTeacherRig.headGroup.rotation.y = THREE.MathUtils.damp(
+          this.schoolTeacherRig.headGroup.rotation.y,
+          teacherHeadY,
+          10,
+          dt,
+        );
+        this.schoolTeacherRig.rightArm.rotation.x = THREE.MathUtils.damp(
+          this.schoolTeacherRig.rightArm.rotation.x,
+          teacherRightArmX,
+          12,
+          dt,
+        );
+        this.schoolTeacherRig.leftArm.rotation.x = THREE.MathUtils.damp(
+          this.schoolTeacherRig.leftArm.rotation.x,
+          teacherLeftArmX,
+          12,
+          dt,
+        );
+        this.schoolTeacherRig.leftLeg.rotation.x = teacherWalkSwing;
+        this.schoolTeacherRig.rightLeg.rotation.x = -teacherWalkSwing;
+      }
+    }
+
+    // Smooth open-courtyard cinematic camera (west side of schoolhouse, never obstructed)
+    _v1.set(focusX + camOffX, focusY + camOffY, focusZ + camOffZ);
+    _v2.set(focusX + 0.35, focusY, focusZ);
+    if (snapCamera) {
+      this.camera.position.copy(_v1);
+      this.controls.target.copy(_v2);
+      this.controls.update();
+    } else {
+      const camLerp = 1 - Math.exp(-5.2 * dt);
+      this.camera.position.lerp(_v1, camLerp);
+      this.controls.target.lerp(_v2, camLerp);
+    }
+  }
+
+  private finishVillageSchoolIntroAndOpenSchool(): void {
+    const sc = this.schoolCutscene;
+    const amb = this.villageAmbushState;
+    const tx = DESA_SCHOOL_ANCHOR.teacherX;
+    const tz = DESA_SCHOOL_ANCHOR.teacherZ;
+    this.schoolCutscene = null;
+    this.schoolTeacherOutside = true;
+    this.schoolDoorTargetAngle = -1.68;
+    this.schoolDoorAngle = -1.68;
+
+    const hy = getArchipelagoGroundY(-2.35, tz);
+    this.heroPos.set(-2.35, hy, tz);
+    this.heroYaw = Math.PI / 2;
+    this.hero.root.position.copy(this.heroPos);
+    this.hero.body.rotation.y = this.heroYaw;
+    this.hero.upperBody.rotation.set(0, 0, 0);
+    this.hero.headGroup.rotation.set(0, 0, 0);
+    this.hero.leftArm.rotation.set(0, 0, 0);
+    this.hero.rightArm.rotation.set(0, 0, 0);
+    this.hero.leftLeg.rotation.set(0, 0, 0);
+    this.hero.rightLeg.rotation.set(0, 0, 0);
+    this.savedOverworldHeroPos.copy(this.heroPos);
+
+    this.syncSchoolTeacherAndDoorState(true);
+    if (this.schoolTeacherRig) {
+      this.schoolTeacherRig.root.rotation.y = Math.atan2(this.heroPos.x - tx, this.heroPos.z - tz);
+    }
+
+    if (sc?.mode === 'trio' && amb && amb.active) {
+      amb.stage = 'awaiting_school_finish';
+      amb.timer = 0;
+      const survivors = amb.npcs.filter((n) => n.role === 'survivor' && n.alive);
+      const waitCoords: Array<[number, number]> = [
+        [-2.8, 138.0],
+        [-1.1, 136.8],
+      ];
+      survivors.forEach((n, idx) => {
+        const [wx, wz] = waitCoords[idx] ?? [-2.4, 137.5];
+        n.x = wx;
+        n.z = wz;
+        n.y = getArchipelagoGroundY(wx, wz);
+        n.yaw = Math.atan2(this.heroPos.x - wx, this.heroPos.z - wz);
+        n.actor.root.position.set(n.x, n.y, n.z);
+        n.actor.root.rotation.y = n.yaw;
+        n.actor.leftLeg.rotation.x = 0;
+        n.actor.rightLeg.rotation.x = 0;
+        n.shoutLive =
+          idx === 0
             ? '📖 Semangat belajar bersama Ibu Guru!'
-            : '⏳ Kami tunggu di luar sekolah ya!';
+            : '🏡 Kami menunggu di alun-alun desa!';
       });
     }
+
     this.storyDialog = null;
     this.openDesaSchoolFromNpc();
   }
@@ -12229,17 +13316,19 @@ export class RpgWorldEngine {
   public handleDesaSchoolClosed(): void {
     const amb = this.villageAmbushState;
     if (amb && amb.active && amb.stage === 'awaiting_school_finish') {
-      const tx = DESA_SCHOOL_ANCHOR.teacherX;
-      const tz = DESA_SCHOOL_ANCHOR.teacherZ;
       const survivors = amb.npcs.filter((n) => n.role === 'survivor' && n.alive);
+      // Tempatkan 2 warga yang sudah pamit di jalur alun-alun dekat sekolah untuk menyambut setelah kelas selesai
+      const hy = getArchipelagoGroundY(-2.4, 143.5);
+      this.heroPos.set(-2.4, hy, 143.5);
+      this.hero.root.position.copy(this.heroPos);
       let sumX = 0;
       let sumZ = 0;
       const talkOffsets: Array<[number, number]> = [
-        [tx - 2.6, tz - 1.35],
-        [tx - 2.6, tz + 1.35],
+        [-3.4, 139.6],
+        [-1.3, 139.6],
       ];
       survivors.forEach((n, idx) => {
-        const [wx, wz] = talkOffsets[idx] ?? [tx - 2.6, tz];
+        const [wx, wz] = talkOffsets[idx] ?? [-2.4, 139.6];
         n.x = wx;
         n.z = wz;
         n.y = getArchipelagoGroundY(wx, wz);
@@ -12250,8 +13339,8 @@ export class RpgWorldEngine {
         sumX += n.x;
         sumZ += n.z;
       });
-      const midX = survivors.length > 0 ? sumX / survivors.length : tx;
-      const midZ = survivors.length > 0 ? sumZ / survivors.length : tz;
+      const midX = survivors.length > 0 ? sumX / survivors.length : -2.4;
+      const midZ = survivors.length > 0 ? sumZ / survivors.length : 139.6;
       amb.talkMidX = midX;
       amb.talkMidZ = midZ;
       this.heroYaw = Math.atan2(midX - this.heroPos.x, midZ - this.heroPos.z);
@@ -12281,9 +13370,9 @@ export class RpgWorldEngine {
         speakerSide: 'npc',
         awaitingChoice: true,
         textEn:
-          'You did great studying with Ibu Guru Ratna. Are you ready for us to guide you to the Island Guardian to fight the monsters now, or do you want to stay in the village a little longer?',
+          'You did great studying with Ibu Guru Ratna! Are you ready for us to guide you to the Island Guardian to fight the monsters now, or do you want to stay in the village a little longer?',
         textId:
-          'Hebat sekali kamu sudah belajar bersama Ibu Guru Ratna. Apakah sekarang kamu siap kami antar menuju Penjaga Pulau untuk melawan para monster, atau ingin berkeliling di desa terlebih dahulu?',
+          'Hebat sekali kamu sudah belajar dengan santun bersama Ibu Guru Ratna! Apakah sekarang kamu siap kami antar menuju Penjaga Pulau untuk melawan para monster, atau ingin berkeliling di desa terlebih dahulu?',
         accentColor: '#10b981',
       };
       soundEngine.playPick();
@@ -17546,7 +18635,7 @@ export class RpgWorldEngine {
     return true;
   }
 
-  private updateWorldVehiclesAndImpacts(dt: number): void {
+  private updateWorldVehiclesAndImpacts(dt: number, canVisCull = false): void {
     if (this.carHornFleeTimer > 0) {
       this.carHornFleeTimer = Math.max(0, this.carHornFleeTimer - dt);
     }
@@ -17560,7 +18649,59 @@ export class RpgWorldEngine {
 
       const isPlayerOccupied = this.carMode !== 'none' && v.id === this.activeVehicleId;
       if (isPlayerOccupied) {
+        if (!v.root.visible) v.root.visible = true;
         v.driverKind = 'player';
+        continue;
+      }
+
+      const dxH = this.heroPos.x - v.pos.x;
+      const dzH = this.heroPos.z - v.pos.z;
+      const distSqHero = dxH * dxH + dzH * dzH;
+      const dxC = this.camera.position.x - v.pos.x;
+      const dzC = this.camera.position.z - v.pos.z;
+      const minViewerSq = Math.min(distSqHero, dxC * dxC + dzC * dzC);
+      const keepVisible =
+        !canVisCull ||
+        v.id === this.activeVehicleId ||
+        v.id === 'hero_car' ||
+        minViewerSq <= 165 * 165;
+      if (v.root.visible !== keepVisible) v.root.visible = keepVisible;
+
+      if (!keepVisible) {
+        if (v.driverKind === 'npc') {
+          const vil = v.npcDriverIdx !== null ? this.villageRig.villagers[v.npcDriverIdx] : null;
+          if (!vil || !vil.alive) {
+            v.driverKind = 'none';
+            v.npcDriverIdx = null;
+            v.speed = 0;
+          } else {
+            if (vil.root.visible) vil.root.visible = false;
+            v.npcDriveTimer = Math.max(1.5, v.npcDriveTimer - dt);
+            if (v.npcHomeZone === 'highway' && ((i + this.animFrameCounter) & 5) === 0) {
+              const stepDt = dt * 6;
+              const cruiseSpd = v.kind === 'bus' ? 6.4 : 8.6;
+              if (v.pos.x <= -171 && v.npcPatrolDir < 0) v.npcPatrolDir = 1;
+              else if (v.pos.x >= -84 && v.npcPatrolDir > 0) v.npcPatrolDir = -1;
+              v.yaw = v.npcPatrolDir > 0 ? Math.PI / 2 : -Math.PI / 2;
+              v.speed = cruiseSpd;
+              v.pos.x = THREE.MathUtils.clamp(
+                v.pos.x + Math.sin(v.yaw) * v.speed * stepDt,
+                -171,
+                -84,
+              );
+              v.root.position.copy(v.pos);
+              v.root.rotation.set(0, v.yaw, 0);
+              const seatPt = this.getVehicleWorldPoint(v, v.seatOffset);
+              vil.x = seatPt.x;
+              vil.z = seatPt.z;
+            }
+          }
+        } else if (Math.abs(v.speed) > 0.05) {
+          v.speed *= Math.exp(-3.4 * dt);
+          if (Math.abs(v.speed) < 0.16) v.speed = 0;
+        } else {
+          v.speed = 0;
+        }
         continue;
       }
 
@@ -17889,6 +19030,7 @@ export class RpgWorldEngine {
     // Moving cars crush & kill Monsters and hit & kill exposed NPCs!
     for (let i = 0; i < this.worldVehicles.length; i++) {
       const v = this.worldVehicles[i];
+      if (!v.root.visible) continue;
       const absSpd = Math.abs(v.speed);
       if (absSpd < 2.2) continue;
 
@@ -20289,6 +21431,14 @@ export class RpgWorldEngine {
     } else if (m.combatOnly) {
       m.aggroActive = true;
       m.hitFlashTimer = 0.22;
+      if (m.isSchoolSiegeTarget) {
+        for (const om of this.monsters) {
+          if (om.alive && om.isSchoolSiegeTarget) {
+            om.aggroActive = true;
+            om.angryTimer = 2.5;
+          }
+        }
+      }
     }
 
     const len = Math.max(0.25, Math.hypot(dirX, dirZ));
@@ -20519,6 +21669,9 @@ export class RpgWorldEngine {
         !this.monsters.some((om) => om.alive && om.isVillageAmbushTarget)
       ) {
         this.completeVillageAmbushRescue();
+      }
+      if (m.isSchoolSiegeTarget) {
+        this.onSchoolSiegeMonsterMaybeCleared(m);
       }
       this.checkMissionWaveCompletion();
       this.checkZoneFogClear(m.zoneId, true);
@@ -24511,6 +25664,11 @@ export class RpgWorldEngine {
         continue;
       }
 
+      if (amb.stage === 'school_talk' && this.schoolCutscene) {
+        anySurvivorAlive = true;
+        continue;
+      }
+
       if (
         amb.stage === 'rescue_talk' ||
         amb.stage === 'school_talk' ||
@@ -24570,6 +25728,39 @@ export class RpgWorldEngine {
         n.actor.leftArm.rotation.x = -0.26;
         n.actor.leftArm.rotation.z = 0.18;
         n.actor.rightArm.rotation.z = -0.22;
+        continue;
+      }
+
+      if (amb.stage === 'school_siege') {
+        anySurvivorAlive = true;
+        const waitSpots: Array<[number, number]> = [
+          [-8.8, 142.8],
+          [-6.0, 142.4],
+        ];
+        const [wx, wz] = waitSpots[i] ?? [-7.5, 142.6];
+        const dx = wx - n.x;
+        const dz = wz - n.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.25) {
+          const step = Math.min(dist, 4.5 * dt);
+          n.x += (dx / dist) * step;
+          n.z += (dz / dist) * step;
+          n.yaw = Math.atan2(dx, dz);
+        } else {
+          n.yaw = Math.atan2(-2.6 - n.x, DESA_SCHOOL_ANCHOR.teacherZ - n.z);
+        }
+        n.y = getArchipelagoGroundY(n.x, n.z);
+        n.actor.root.position.set(n.x, n.y, n.z);
+        n.actor.root.rotation.y = n.yaw;
+        const vBlink = computeBlinkScale(this.elapsed, i * 2.1 + 0.4);
+        n.actor.leftEye.scale.y = vBlink;
+        n.actor.rightEye.scale.y = vBlink;
+        n.actor.leftLeg.rotation.x = 0;
+        n.actor.rightLeg.rotation.x = 0;
+        n.actor.bodyPivot.position.y = Math.abs(Math.sin(this.elapsed * 4.5 + i)) * 0.035;
+        n.actor.headGroup.rotation.y = Math.sin(this.elapsed * 2.8 + i) * 0.14;
+        n.actor.rightArm.rotation.x = -1.05 + Math.sin(this.elapsed * 5.2 + i) * 0.25;
+        n.actor.leftArm.rotation.x = -0.35;
         continue;
       }
 
@@ -24669,6 +25860,17 @@ export class RpgWorldEngine {
           attackProgress: attacking ? (atkCycle - 0.65) / 0.35 : 0,
           dt,
         });
+      }
+    }
+
+    if (amb.stage === 'school_siege' && !this.hasActiveSchoolSiegeMonsters()) {
+      if (this.schoolSiegeCelebrationTimer > 0) {
+        this.schoolSiegeCelebrationTimer = Math.max(0, this.schoolSiegeCelebrationTimer - dt);
+        if (this.schoolSiegeCelebrationTimer <= 0) {
+          this.startVillageSchoolEscort();
+        }
+      } else {
+        this.startVillageSchoolEscort();
       }
     }
 
@@ -29381,15 +30583,28 @@ export class RpgWorldEngine {
         this.finishVillageSchoolEscort();
         return;
       }
+      const hasSiegeMobs = this.hasActiveSchoolSiegeMonsters();
+      if (hasSiegeMobs) {
+        for (const m of this.monsters) {
+          if (m.alive && m.isSchoolSiegeTarget) {
+            this.animateSchoolSiegeMonsterAtSchool(m, dt);
+          }
+        }
+      }
       const tx = DESA_SCHOOL_ANCHOR.teacherX;
       const tz = DESA_SCHOOL_ANCHOR.teacherZ;
-      const heroTargetX = tx - 2.8;
-      const heroTargetZ = tz;
+      const heroTargetX = hasSiegeMobs ? -7.4 : tx - 2.8;
+      const heroTargetZ = hasSiegeMobs ? 143.6 : tz;
       const survivors = amb.npcs.filter((n) => n.role === 'survivor' && n.alive);
-      const npcTargets: Array<[number, number]> = [
-        [tx - 3.4, tz - 1.55],
-        [tx - 3.4, tz + 1.55],
-      ];
+      const npcTargets: Array<[number, number]> = hasSiegeMobs
+        ? [
+            [-8.8, 142.8],
+            [-6.0, 142.4],
+          ]
+        : [
+            [tx - 3.4, tz - 1.55],
+            [tx - 3.4, tz + 1.55],
+          ];
 
       let allNpcsNear = true;
       survivors.forEach((n, idx) => {
@@ -29400,7 +30615,7 @@ export class RpgWorldEngine {
         const dx = wtx - n.x;
         const dz = wtz - n.z;
         const dist = Math.hypot(dx, dz);
-        if (Math.hypot(finalX - n.x, finalZ - n.z) > 0.7) {
+        if (Math.hypot(finalX - n.x, finalZ - n.z) > 0.75) {
           allNpcsNear = false;
         }
         if (dist > 0.18) {
@@ -29423,7 +30638,7 @@ export class RpgWorldEngine {
           n.actor.rightArm.rotation.x = swing * 0.55;
           n.actor.bodyPivot.position.y = Math.abs(Math.sin(n.actor.walkPhase)) * 0.06;
         } else {
-          n.yaw = Math.atan2(tx - n.x, tz - n.z);
+          n.yaw = Math.atan2((hasSiegeMobs ? -2.6 : tx) - n.x, tz - n.z);
           n.actor.leftLeg.rotation.x = 0;
           n.actor.rightLeg.rotation.x = 0;
         }
@@ -29458,7 +30673,7 @@ export class RpgWorldEngine {
         this.hero.rightArm.rotation.x = swing * 0.55;
         this.hero.body.position.y = Math.abs(Math.sin(this.walkCycle)) * 0.08;
       } else {
-        this.heroYaw = Math.atan2(tx - this.heroPos.x, tz - this.heroPos.z);
+        this.heroYaw = Math.atan2((hasSiegeMobs ? -2.6 : tx) - this.heroPos.x, tz - this.heroPos.z);
       }
       const hBlink = computeBlinkScale(this.elapsed, 0.25);
       this.hero.leftEye.scale.y = hBlink;
@@ -29469,37 +30684,45 @@ export class RpgWorldEngine {
       const camLerp = 1 - Math.exp(-4.5 * dt);
       _v1.set(this.heroPos.x - 5.2, this.heroPos.y + 4.4, this.heroPos.z - 6.0);
       _v2.set(
-        THREE.MathUtils.lerp(this.heroPos.x, tx, 0.4),
+        THREE.MathUtils.lerp(this.heroPos.x, hasSiegeMobs ? -2.5 : tx, 0.45),
         this.heroPos.y + 1.4,
         THREE.MathUtils.lerp(this.heroPos.z, tz, 0.45),
       );
       this.camera.position.lerp(_v1, camLerp);
       this.controls.target.lerp(_v2, camLerp);
 
-      if ((allNpcsNear && Math.hypot(heroTargetX - this.heroPos.x, heroTargetZ - this.heroPos.z) < 0.75) || this.storyTimer > 9.5) {
-        this.finishVillageSchoolEscort();
+      if ((allNpcsNear && Math.hypot(heroTargetX - this.heroPos.x, heroTargetZ - this.heroPos.z) < 0.85) || this.storyTimer > 9.5) {
+        if (hasSiegeMobs) {
+          amb.stage = 'school_siege';
+          amb.timer = 0;
+          this.storyDialog = null;
+          this.phase = 'playing';
+          this.heroYaw = Math.atan2(-2.6 - this.heroPos.x, tz - this.heroPos.z);
+          this.hero.body.rotation.y = this.heroYaw;
+          survivors.forEach((n, idx) => {
+            n.shoutLive =
+              idx === 0
+                ? '😱 Awas! 2 monster sedang mengamuk mau menghancurkan sekolah!'
+                : '⚔️ Tolong hancurkan keduanya agar Ibu Guru Ratna selamat!';
+          });
+          this.applyCameraVisibilityAndControls();
+          this.snapCameraBehindHero();
+          soundEngine.playMonster();
+          this.showBanner(
+            '⚔️ Gawat! 2 monster sedang mengamuk mau menghancurkan Sekolah Desa! Hancurkan keduanya dulu!',
+            5.0,
+          );
+          this.pushHud(true);
+        } else {
+          this.finishVillageSchoolEscort();
+        }
       }
       return;
     }
 
     if (this.storyDialog?.kind === 'village_school_intro') {
       this.updateVillageAmbushState(dt);
-      const tx = DESA_SCHOOL_ANCHOR.teacherX;
-      const tz = DESA_SCHOOL_ANCHOR.teacherZ;
-      const ty = getArchipelagoGroundY(tx, tz);
-      this.heroYaw = Math.atan2(tx - this.heroPos.x, tz - this.heroPos.z);
-      this.hero.body.rotation.y = this.heroYaw;
-      this.hero.root.position.copy(this.heroPos);
-      this.animateHeroConversation(false, dt);
-      this.updateSideAngleDialogueCamera(
-        this.heroPos.x,
-        this.heroPos.y,
-        this.heroPos.z,
-        tx,
-        ty,
-        tz,
-        dt,
-      );
+      this.updateVillageSchoolCutscene(dt);
       return;
     }
 
@@ -31137,8 +32360,13 @@ export class RpgWorldEngine {
           this.worldMode !== 'overworld' ||
           chasingAmbushNpc ||
           this.canOverworldMonsterEngageTarget(m, nearestBrawlerTgt.x, nearestBrawlerTgt.z);
-        const aggroRange =
-          this.worldMode === 'overworld' ? spec.aggroRange : calmMult < 0.7 ? 7.8 : 12.8;
+        const aggroRange = m.isSchoolSiegeTarget
+          ? 9.2
+          : this.worldMode === 'overworld'
+          ? spec.aggroRange
+          : calmMult < 0.7
+          ? 7.8
+          : 12.8;
         if (this.phase === 'playing' && canEngageBrawler && (distH < aggroRange || chasingAmbushNpc)) {
           if (!m.aggroActive) {
             soundEngine.playMonster();
@@ -31306,6 +32534,21 @@ export class RpgWorldEngine {
               m.attackAnimTimer = 0.3;
             }
           }
+        } else if (m.isSchoolSiegeTarget) {
+          // Angry school siege monsters stay right in front of Sekolah Desa, raging & smashing toward the schoolhouse!
+          this.animateSchoolSiegeMonsterAtSchool(m, dt);
+          if (distSqHero <= 28 * 28) {
+            this.schoolSiegeSparkCooldown = Math.max(0, this.schoolSiegeSparkCooldown - dt);
+            if (this.schoolSiegeSparkCooldown <= 0) {
+              this.schoolSiegeSparkCooldown = 1.25;
+              const pY = getArchipelagoGroundY(0.1, DESA_SCHOOL_ANCHOR.teacherZ) + 1.45;
+              this.spawnBurst(0.15, pY, DESA_SCHOOL_ANCHOR.teacherZ + (Math.random() - 0.5) * 1.4, 0xf97316, 7);
+              if (distSqHero <= 22 * 22 && this.phase === 'playing') {
+                soundEngine.playDoorKnock();
+              }
+            }
+          }
+          continue;
         } else {
           // Idle Patrol near settlement & outer islands
           if (m.patrolClock === undefined) {
@@ -31895,6 +33138,7 @@ export class RpgWorldEngine {
       this.elapsed,
       this.heroPos,
       this.camera.position,
+      canVisCull,
     );
 
     if (
@@ -31917,7 +33161,20 @@ export class RpgWorldEngine {
 
     const currentDayPhase = this.getCurrentDayPhase();
 
-    this.updateWorldVehiclesAndImpacts(dt);
+    this.updateWorldVehiclesAndImpacts(dt, canVisCull);
+    for (let pi = 0; pi < this.worldPlanes.length; pi++) {
+      const pl = this.worldPlanes[pi];
+      if (!canVisCull || (this.planeMode !== 'none' && pl.id === this.activePlaneId)) {
+        if (!pl.root.visible) pl.root.visible = true;
+        continue;
+      }
+      const dxH = this.heroPos.x - pl.pos.x;
+      const dzH = this.heroPos.z - pl.pos.z;
+      const dxC = camX - pl.pos.x;
+      const dzC = camZ - pl.pos.z;
+      const wantPlaneVis = Math.min(dxH * dxH + dzH * dzH, dxC * dxC + dzC * dzC) <= 190 * 190;
+      if (pl.root.visible !== wantPlaneVis) pl.root.visible = wantPlaneVis;
+    }
 
     this.extraVillageColliders.length = 0;
     this.extraVillageColliders.push({
@@ -32372,45 +33629,66 @@ export class RpgWorldEngine {
       npcIdx++;
     }
 
-    if (this.schoolTeacherRig) {
+    if (this.schoolDoorRattleTimer > 0) {
+      this.schoolDoorRattleTimer = Math.max(0, this.schoolDoorRattleTimer - dt);
+    }
+
+    if (this.archipelagoRig?.schoolDoorPivot && !this.schoolCutscene) {
+      const isOutDoor = this.schoolTeacherOutside || this.liberatedZones.has('desa_sapaan');
+      const targetAngle = isOutDoor ? -1.68 : 0;
+      this.schoolDoorTargetAngle = targetAngle;
+      this.schoolDoorAngle = THREE.MathUtils.damp(this.schoolDoorAngle, targetAngle, 7.5, dt);
+      const rattleOffset =
+        !isOutDoor && this.schoolDoorRattleTimer > 0
+          ? Math.sin(this.elapsed * 44) * 0.045
+          : 0;
+      this.archipelagoRig.schoolDoorPivot.rotation.y = this.schoolDoorAngle + rattleOffset;
+    }
+
+    if (this.schoolTeacherRig && !this.schoolCutscene) {
+      const isTeacherOutside = this.schoolTeacherOutside || this.liberatedZones.has('desa_sapaan');
       const tx = DESA_SCHOOL_ANCHOR.teacherX;
       const tz = DESA_SCHOOL_ANCHOR.teacherZ;
-      const distTeacher = Math.hypot(this.heroPos.x - tx, this.heroPos.z - tz);
-      const tBlink = computeBlinkScale(this.elapsed, 1.35);
-      this.schoolTeacherRig.leftEye.scale.y = tBlink;
-      this.schoolTeacherRig.rightEye.scale.y = tBlink;
-      const breathe = 1 + Math.sin(this.elapsed * 2.1) * 0.025;
-      this.schoolTeacherRig.bodyPivot.scale.set(
-        this.schoolTeacherRig.baseScaleXZ,
-        this.schoolTeacherRig.baseScaleY * breathe,
-        this.schoolTeacherRig.baseScaleXZ,
-      );
-      if (
-        (distTeacher < 6.0 && this.phase === 'playing') ||
-        this.storyDialog?.kind === 'village_school_intro'
-      ) {
-        this.schoolTeacherRig.root.rotation.y = Math.atan2(
-          this.heroPos.x - tx,
-          this.heroPos.z - tz,
+      const ty = getArchipelagoGroundY(tx, tz);
+      this.schoolTeacherRig.root.visible = isTeacherOutside;
+      if (isTeacherOutside) {
+        this.schoolTeacherRig.root.position.set(tx, ty, tz);
+        const distTeacher = Math.hypot(this.heroPos.x - tx, this.heroPos.z - tz);
+        const tBlink = computeBlinkScale(this.elapsed, 1.35);
+        this.schoolTeacherRig.leftEye.scale.y = tBlink;
+        this.schoolTeacherRig.rightEye.scale.y = tBlink;
+        const breathe = 1 + Math.sin(this.elapsed * 2.1) * 0.025;
+        this.schoolTeacherRig.bodyPivot.scale.set(
+          this.schoolTeacherRig.baseScaleXZ,
+          this.schoolTeacherRig.baseScaleY * breathe,
+          this.schoolTeacherRig.baseScaleXZ,
         );
-        const isTeacherSpeaking =
-          this.storyDialog?.kind === 'village_school_intro' && this.storyDialog.step === 1;
-        this.schoolTeacherRig.rightArm.rotation.x =
-          this.schoolTeacherRig.baseRightArmX -
-          (isTeacherSpeaking ? 0.55 + Math.sin(this.elapsed * 6.0) * 0.25 : 0.35 - Math.sin(this.elapsed * 3.8) * 0.18);
-      } else {
-        this.schoolTeacherRig.root.rotation.y = DESA_SCHOOL_ANCHOR.rotY;
-        this.schoolTeacherRig.rightArm.rotation.x = this.schoolTeacherRig.baseRightArmX;
+        if (distTeacher < 6.0 && this.phase === 'playing') {
+          this.schoolTeacherRig.root.rotation.y = Math.atan2(
+            this.heroPos.x - tx,
+            this.heroPos.z - tz,
+          );
+          this.schoolTeacherRig.rightArm.rotation.x =
+            this.schoolTeacherRig.baseRightArmX -
+            (0.35 - Math.sin(this.elapsed * 3.8) * 0.18);
+        } else {
+          this.schoolTeacherRig.root.rotation.y = DESA_SCHOOL_ANCHOR.rotY;
+          this.schoolTeacherRig.rightArm.rotation.x = this.schoolTeacherRig.baseRightArmX;
+        }
       }
       if (this.schoolTeacherAlertMesh) {
         this.schoolTeacherAlertMesh.visible = this.phase === 'playing';
         if (this.schoolTeacherAlertMesh.visible) {
-          const ty = getArchipelagoGroundY(tx, tz);
-          this.schoolTeacherAlertMesh.position.y =
-            ty + 3.45 + Math.sin(this.elapsed * 3.2) * 0.22;
+          this.schoolTeacherAlertMesh.position.set(
+            isTeacherOutside ? tx : -0.25,
+            ty + (isTeacherOutside ? 3.45 : 3.85) + Math.sin(this.elapsed * 3.2) * 0.22,
+            tz,
+          );
           this.schoolTeacherAlertMesh.rotation.y += dt * 2.2;
         }
       }
+    } else if (this.schoolTeacherAlertMesh && this.schoolCutscene) {
+      this.schoolTeacherAlertMesh.visible = false;
     }
 
     if (this.worldMode === 'overworld' && this.reunitedCaptives.size > 0) {
@@ -33631,13 +34909,15 @@ export class RpgWorldEngine {
         const ny = getArchipelagoGroundY(npc.x, npc.z);
         pushHeroCircle(npc.x, ny, npc.z, 1.05, 2.4);
       }
-      pushHeroCircle(
-        DESA_SCHOOL_ANCHOR.teacherX,
-        getArchipelagoGroundY(DESA_SCHOOL_ANCHOR.teacherX, DESA_SCHOOL_ANCHOR.teacherZ),
-        DESA_SCHOOL_ANCHOR.teacherZ,
-        0.95,
-        2.4,
-      );
+      if (this.schoolTeacherOutside || this.liberatedZones.has('desa_sapaan')) {
+        pushHeroCircle(
+          DESA_SCHOOL_ANCHOR.teacherX,
+          getArchipelagoGroundY(DESA_SCHOOL_ANCHOR.teacherX, DESA_SCHOOL_ANCHOR.teacherZ),
+          DESA_SCHOOL_ANCHOR.teacherZ,
+          0.95,
+          2.4,
+        );
+      }
 
       // Prevent Hero from walking through Villagers, Golems, Llamas, Critters & Pillagers
       for (const v of this.villageRig.villagers) {
@@ -38062,12 +39342,106 @@ export class RpgWorldEngine {
       return labels;
     }
 
+    if (this.storyDialog?.kind === 'village_school_intro' && this.schoolCutscene) {
+      const sc = this.schoolCutscene;
+      const beat = sc.beat;
+      const tz = DESA_SCHOOL_ANCHOR.teacherZ;
+      const hp = projectPoint(this.heroPos.x, this.heroPos.y + 2.65, this.heroPos.z);
+      if (hp) {
+        const heroBubble =
+          beat === 'arrive_knock'
+            ? '✊ Tok, tok, tok... Permisi, Ibu Guru!'
+            : beat === 'teacher_emerge'
+            ? '🙇 Mundur memberi ruang agar sopan'
+            : beat === 'trio_respect_greeting'
+            ? sc.timer >= 2.7
+              ? '🤝 Salaman takzim & penuh hormat'
+              : '🙇 Menunggu giliran bersalaman santun'
+            : beat === 'teacher_praise_manners'
+            ? '😊 Mendengarkan nasihat Ibu Guru'
+            : beat === 'two_friends_farewell'
+            ? '👋 Selamat jalan, Laras & Bagas!'
+            : beat === 'student_polite_request'
+            ? sc.timer < 1.65
+              ? '🤝 Salim & salam hormat murid'
+              : '🙏 Mohon bimbingan tata bahasa santun'
+            : '📖 Siap belajar dengan penuh hormat!';
+        labels.push({
+          id: 'school_cs_hero',
+          x: hp.x,
+          y: hp.y,
+          title: heroBubble,
+          kind: 'speech',
+        });
+      }
+      if (this.schoolTeacherRig?.root.visible) {
+        const tp = projectPoint(
+          this.schoolTeacherRig.root.position.x,
+          this.schoolTeacherRig.root.position.y + 2.65,
+          this.schoolTeacherRig.root.position.z,
+        );
+        if (tp) {
+          const tBubble =
+            beat === 'teacher_emerge'
+              ? '🚪 Hah, siapa di luar...? Oh, kalian!'
+              : beat === 'trio_respect_greeting'
+              ? '🤝 Salam santun anak-anak yang berbudi'
+              : beat === 'teacher_praise_manners'
+              ? '🌟 Adab & sopan santun kalian luar biasa!'
+              : beat === 'two_friends_farewell'
+              ? '👋 Hati-hati di jalan, Laras & Bagas!'
+              : beat === 'student_polite_request'
+              ? sc.timer < 1.65
+                ? '🤝 Ibu sambut salaman hormatmu'
+                : '👩‍🏫 Menyimak permohonan murid'
+              : '🏫 Mari kita mulai pembelajaran!';
+          labels.push({
+            id: 'school_cs_teacher',
+            x: tp.x,
+            y: tp.y,
+            title: tBubble,
+            kind: 'speech',
+          });
+        }
+      } else if (beat === 'arrive_knock') {
+        const doorPos = projectPoint(0.25, getArchipelagoGroundY(0.25, tz) + 2.95, tz);
+        if (doorPos) {
+          labels.push({
+            id: 'school_cs_door_inside',
+            x: doorPos.x,
+            y: doorPos.y,
+            title: '😨 Ibu Guru berlindung di dalam kelas…',
+            kind: 'door',
+          });
+        }
+      }
+      if (sc.mode === 'trio' && this.villageAmbushState?.active) {
+        const survivors = this.villageAmbushState.npcs.filter(
+          (n) => n.role === 'survivor' && n.alive,
+        );
+        survivors.forEach((n, idx) => {
+          const np = projectPoint(n.x, n.y + 2.55, n.z);
+          if (np) {
+            labels.push({
+              id: `school_cs_villager_${idx}`,
+              x: np.x,
+              y: np.y,
+              title: n.shoutLive,
+              kind: 'speech',
+            });
+          }
+        });
+      }
+      return labels;
+    }
+
     if (this.villageAmbushState?.active) {
       const amb = this.villageAmbushState;
       const showAmbNpcLabels =
         amb.stage === 'ambush' ||
         amb.stage === 'escort' ||
         amb.stage === 'school_escort' ||
+        amb.stage === 'school_siege' ||
         amb.stage === 'awaiting_school_finish' ||
         amb.stage === 'awaiting_guardian_talk' ||
         amb.stage === 'walking_home';
@@ -38110,6 +39484,28 @@ export class RpgWorldEngine {
         return labels;
       }
       if (amb.stage === 'school_escort') {
+        for (const m of this.monsters) {
+          if (!m.alive || !m.isSchoolSiegeTarget) continue;
+          const spec = MONSTER_SPECS[m.type];
+          const mp = projectPoint(
+            m.x,
+            (m.y ?? getArchipelagoGroundY(m.x, m.z)) + Math.max(2.6, spec.hitHalfH + 1.15),
+            m.z,
+          );
+          if (mp) {
+            labels.push({
+              id: `siege_escort_${m.id}`,
+              x: mp.x,
+              y: mp.y,
+              title:
+                m.schoolSiegeSlot === 0
+                  ? '💢 HANCURKAN SEKOLAH INI!!'
+                  : '🔥 DOBRAK PINTU GURU!!',
+              subtext: `${m.name} · HP ${m.mobHp ?? 3}/${m.maxMobHp ?? 3}`,
+              kind: 'monster',
+            });
+          }
+        }
         const tx = DESA_SCHOOL_ANCHOR.teacherX;
         const tz = DESA_SCHOOL_ANCHOR.teacherZ;
         const ty = getArchipelagoGroundY(tx, tz);
@@ -38119,7 +39515,9 @@ export class RpgWorldEngine {
             id: 'amb_school_tutorial',
             x: tp.x,
             y: tp.y,
-            title: '👩‍🏫 Ibu Guru Ratna di Sekolah Desa Sapaan',
+            title: this.hasActiveSchoolSiegeMonsters()
+              ? '😱 Sekolah Desa Diserang 2 Monster!'
+              : '👩‍🏫 Ibu Guru Ratna di Sekolah Desa Sapaan',
             kind: 'npc_alert',
           });
         }
@@ -38703,22 +40101,61 @@ export class RpgWorldEngine {
       }
     }
 
-    const sx = DESA_SCHOOL_ANCHOR.teacherX;
+    const isTeacherOutside = this.schoolTeacherOutside || this.liberatedZones.has('desa_sapaan');
+    const schoolSiegeLeft = this.getSchoolSiegeRemainingCount();
+    const sx = isTeacherOutside ? DESA_SCHOOL_ANCHOR.teacherX : -0.25;
     const sz = DESA_SCHOOL_ANCHOR.teacherZ;
     const distSchool = Math.hypot(this.heroPos.x - sx, this.heroPos.z - sz);
-    if (this.phase === 'playing' && (this.schoolGuideActive || distSchool < 20)) {
-      const sp = projectPoint(sx, getArchipelagoGroundY(sx, sz) + 4.15, sz);
-      if (sp) {
-        labels.push({
-          id: 'desa_school_teacher',
-          x: sp.x,
-          y: sp.y,
-          title:
-            this.nearbyNpcId === 'npc_guru_desa'
-              ? '👩‍🏫 Ibu Guru Ratna · Tekan E untuk Belajar'
-              : '🏫 Sekolah Desa Sapaan · Temui Ibu Guru',
-          kind: 'npc_alert',
-        });
+    if (this.phase === 'playing' && (this.schoolGuideActive || schoolSiegeLeft > 0 || distSchool < 20)) {
+      if (schoolSiegeLeft > 0) {
+        for (const m of this.monsters) {
+          if (!m.alive || !m.isSchoolSiegeTarget) continue;
+          const dSq = (m.x - this.heroPos.x) ** 2 + (m.z - this.heroPos.z) ** 2;
+          if (dSq > 34 * 34) continue;
+          const spec = MONSTER_SPECS[m.type];
+          const mp = projectPoint(
+            m.x,
+            (m.y ?? getArchipelagoGroundY(m.x, m.z)) + Math.max(2.6, spec.hitHalfH + 1.15),
+            m.z,
+          );
+          if (mp) {
+            labels.push({
+              id: `school_siege_${m.id}`,
+              x: mp.x,
+              y: mp.y,
+              title: m.aggroActive
+                ? '😡 BERANI MENGGANGGU?! SERANG!!'
+                : m.schoolSiegeSlot === 0
+                ? '💢 HANCURKAN SEKOLAH INI!! KELUAR KAU GURU!'
+                : '🔥 DOBRAK PINTU SEKOLAH SEKARANG!!',
+              subtext: `⚔️ ${m.name} · HP ${m.mobHp ?? 3}/${m.maxMobHp ?? 3}`,
+              kind: 'monster',
+            });
+          }
+        }
+      }
+      if (distSchool < 22 || this.schoolGuideActive) {
+        const sp = projectPoint(sx, getArchipelagoGroundY(sx, sz) + 4.15, sz);
+        if (sp) {
+          labels.push({
+            id: 'desa_school_teacher',
+            x: sp.x,
+            y: sp.y,
+            title:
+              schoolSiegeLeft > 0
+                ? this.nearbyNpcId === 'npc_guru_desa'
+                  ? `⚠️ Hancurkan ${schoolSiegeLeft} Monster Pengamuk Dulu!`
+                  : '😱 Ibu Guru Berlindung · 2 Monster Mengamuk di Depan Sekolah!'
+                : this.nearbyNpcId === 'npc_guru_desa'
+                ? isTeacherOutside
+                  ? '👩‍🏫 Ibu Guru Ratna · Tekan E untuk Belajar'
+                  : '🚪 Ketuk Pintu Sekolah (Ibu Guru di Dalam) · Tekan E'
+                : isTeacherOutside
+                ? '🏫 Sekolah Desa Sapaan · Temui Ibu Guru'
+                : '🚪 Sekolah Desa Sapaan (Pintu Tertutup) · Ketuk Pintu',
+            kind: 'npc_alert',
+          });
+        }
       }
     }
 
@@ -40407,6 +41844,23 @@ export class RpgWorldEngine {
         hiddenTemp.push(obj);
       }
     }
+    const shownForMapTemp: THREE.Object3D[] = [];
+    if (!isMini && this.worldMode === 'overworld') {
+      for (let i = 0; i < this.worldVehicles.length; i++) {
+        const obj = this.worldVehicles[i].root;
+        if (!obj.visible) {
+          obj.visible = true;
+          shownForMapTemp.push(obj);
+        }
+      }
+      for (let i = 0; i < this.worldPlanes.length; i++) {
+        const obj = this.worldPlanes[i].root;
+        if (!obj.visible) {
+          obj.visible = true;
+          shownForMapTemp.push(obj);
+        }
+      }
+    }
     const prevFpVisible = this.fpViewRig.root.visible;
     this.fpViewRig.root.visible = false;
 
@@ -40492,6 +41946,9 @@ export class RpgWorldEngine {
       this.fpViewRig.root.visible = prevFpVisible;
       for (const obj of hiddenTemp) {
         obj.visible = true;
+      }
+      for (const obj of shownForMapTemp) {
+        obj.visible = false;
       }
     }
 
@@ -40781,6 +42238,9 @@ export class RpgWorldEngine {
       schoolGuideActive: this.schoolGuideActive,
       nearSchoolTeacher:
         this.worldMode === 'overworld' && this.nearbyNpcId === 'npc_guru_desa',
+      schoolTeacherOutside:
+        this.schoolTeacherOutside || this.liberatedZones.has('desa_sapaan'),
+      schoolSiegeRemaining: this.getSchoolSiegeRemainingCount(),
       portalUnlocked:
         !IELTS_TEMPORARILY_LOCKED && (!this.settings.storyLocked || this.ribbons.size >= 6),
       dungeonState: this.dungeonState

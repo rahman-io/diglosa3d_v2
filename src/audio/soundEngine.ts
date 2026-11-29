@@ -533,6 +533,26 @@ class SoundEngine {
     });
   }
 
+  public playDoorKnock(): void {
+    [0, 0.24, 0.48].forEach((offset) => {
+      this.noise(0.045, 0.09, offset, 720);
+      this.beep(145, 0.085, 'triangle', 0.14, 78, offset);
+      this.beep(265, 0.055, 'sine', 0.06, 120, offset);
+    });
+  }
+
+  public playDoorCreak(): void {
+    this.noise(0.06, 0.06, 0, 950);
+    this.beep(210, 0.08, 'triangle', 0.075, 290, 0.01);
+    this.beep(168, 0.34, 'sawtooth', 0.038, 224, 0.09);
+    this.beep(252, 0.26, 'triangle', 0.042, 315, 0.14);
+  }
+
+  public playRespectfulBow(): void {
+    this.beep(523.25, 0.16, 'sine', 0.065, 587.33, 0);
+    this.beep(659.25, 0.2, 'triangle', 0.055, 783.99, 0.08);
+  }
+
   public playMonster(): void {
     const key: AudioClipKey = Math.random() < 0.5 ? 'monster_1' : 'monster_2';
     this.playClip(key, 0.72, 800, 'monster_any');

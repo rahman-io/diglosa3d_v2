@@ -470,6 +470,15 @@ export type HutanSatwaRefugeeBeat =
   | 'guide_satwa_arrival'
   | 'farewell_rest';
 
+export type VillageSchoolBeat =
+  | 'arrive_knock'
+  | 'teacher_emerge'
+  | 'trio_respect_greeting'
+  | 'teacher_praise_manners'
+  | 'two_friends_farewell'
+  | 'student_polite_request'
+  | 'teacher_lesson_prep';
+
 export interface StoryDialogState {
   kind:
     | 'prologue'
@@ -552,6 +561,8 @@ export interface StoryDialogState {
     | 'hero_motivate'
     | 'return_to_life';
   hutanSatwaRefugeeBeat?: HutanSatwaRefugeeBeat;
+  villageSchoolBeat?: VillageSchoolBeat;
+  schoolSceneMode?: 'trio' | 'solo';
   storySceneBadge?: string;
   awaitingChoice?: boolean;
   bossExpression?: 'laugh' | 'taunt' | 'menace' | 'shock' | 'angry' | 'remorse';
@@ -727,6 +738,8 @@ export interface RpgHudSnapshot {
   otherIslandsUnlocked: boolean;
   schoolGuideActive: boolean;
   nearSchoolTeacher: boolean;
+  schoolTeacherOutside: boolean;
+  schoolSiegeRemaining: number;
   dungeonState: DungeonZoneState | null;
   areaMonsterStats: AreaMonsterStats;
   liberatedZones: ZoneId[];

@@ -629,7 +629,12 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
       ? hud.nearbyNpcId === 'npc_guru_desa'
         ? {
             id: 'npc_guru_desa',
-            name: 'Ibu Guru Ratna (Sekolah Desa)',
+            name:
+              hud.schoolSiegeRemaining > 0
+                ? `Sekolah Desa (Hancurkan ${hud.schoolSiegeRemaining} Monster Pengamuk Dulu!)`
+                : hud.schoolTeacherOutside
+                ? 'Ibu Guru Ratna (Sekolah Desa)'
+                : 'Pintu Sekolah (Ketuk untuk Bertemu Ibu Guru)',
           }
         : getZoneNpcById(hud.nearbyNpcId)
       : null;
@@ -1594,7 +1599,11 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
                   )}
                 {hud.schoolGuideActive && (
                   <div className="mt-0.5 truncate font-mono-nums text-[8.5px] font-black text-amber-200 sm:text-[9px]">
-                    🏫 Sekolah Desa Sapaan: Temui Ibu Guru Ratna untuk mengulang kosakata
+                    {hud.schoolSiegeRemaining > 0
+                      ? `⚔️ Sekolah Desa Sapaan: Hancurkan ${hud.schoolSiegeRemaining} monster pengamuk di depan sekolah dulu!`
+                      : hud.schoolTeacherOutside
+                      ? '🏫 Sekolah Desa Sapaan: Temui Ibu Guru Ratna untuk mengulang kosakata'
+                      : '🚪 Sekolah Desa Sapaan: Ketuk pintu sekolah untuk bertemu Ibu Guru Ratna'}
                   </div>
                 )}
               </div>

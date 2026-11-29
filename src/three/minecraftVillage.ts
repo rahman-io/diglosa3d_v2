@@ -212,6 +212,7 @@ export interface MinecraftVillageRig {
   }>;
   torchesFlame: THREE.Object3D[];
   smokePuffs: Array<{ mesh: THREE.Mesh; baseX: number; baseY: number; baseZ: number; phase: number }>;
+  detailProps: Array<{ obj: THREE.Object3D; x: number; z: number; radiusSq: number }>;
   windUniforms: { uTime: { value: number } };
   sunGroup?: THREE.Group;
   moonGroup?: THREE.Group;
@@ -458,13 +459,14 @@ export function createMinecraftHouse(
     roofTint?: number;
     flowerBox?: boolean;
   },
-): THREE.Group {
+): THREE.LOD {
   const w = options.width ?? 6.0;
   const d = options.depth ?? 5.0;
   const h = options.wallHeight ?? 3.4;
+  const lod = new THREE.LOD();
+  lod.position.set(options.x, 0, options.z);
+  lod.rotation.y = options.rotY;
   const group = new THREE.Group();
-  group.position.set(options.x, 0, options.z);
-  group.rotation.y = options.rotY;
 
   const cobbleMat = palette.getPixelMat('cobble');
   const plankMat = palette.getPixelMat('oak_plank');
@@ -577,7 +579,23 @@ export function createMinecraftHouse(
 
   mergeStaticGroupMeshes(group);
 
-  return group;
+  const proxyGroup = new THREE.Group();
+  const proxyBase = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 1.0, d + 0.3), cobbleMat);
+  proxyBase.position.y = 0.5;
+  proxyBase.receiveShadow = true;
+  const proxyWalls = new THREE.Mesh(new THREE.BoxGeometry(w - 0.1, h - 0.8, d - 0.1), wallMat);
+  proxyWalls.position.y = 1.0 + (h - 0.8) * 0.5;
+  proxyWalls.receiveShadow = true;
+  const proxyRoofH = Math.max(1.4, Math.ceil(w * 0.52) * 0.45);
+  const proxyRoof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.7, proxyRoofH, d + 1.0), roofMat);
+  proxyRoof.position.y = h + proxyRoofH * 0.5;
+  proxyRoof.receiveShadow = true;
+  proxyGroup.add(proxyBase, proxyWalls, proxyRoof);
+
+  lod.addLevel(group, 0);
+  lod.addLevel(proxyGroup, 125);
+
+  return lod;
 }
 
 function createCobblestoneWell(palette: MaterialPalette, x: number, z: number): THREE.Group {
@@ -937,6 +955,7 @@ export function createMinecraftVillageWorld(palette: MaterialPalette): Minecraft
   const critters: MinecraftVillageRig['critters'] = [];
   const torchesFlame: THREE.Object3D[] = [];
   const smokePuffs: Array<{ mesh: THREE.Mesh; baseX: number; baseY: number; baseZ: number; phase: number }> = [];
+  const detailProps: MinecraftVillageRig['detailProps'] = [];
   const disposables: Array<{ dispose: () => void }> = [];
   const windUniforms = { uTime: { value: 0 } };
 
@@ -1124,6 +1143,10 @@ export function createMinecraftVillageWorld(palette: MaterialPalette): Minecraft
   const craftBench = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.0, 1.0), palette.getPixelMat('crafting'));
   craftBench.position.set(-12.8, benchY + 0.5, 111.1);
   group.add(furnace, craftBench);
+  detailProps.push(
+    { obj: furnace, x: -12.8, z: 110.0, radiusSq: 150 * 150 },
+    { obj: craftBench, x: -12.8, z: 111.1, radiusSq: 150 * 150 },
+  );
   obstacles.push({ x: -12.8, z: 110.55, halfW: 0.54, halfD: 1.08, minY: benchY, maxY: benchY + 1.05 });
 
   // Island Lantern Posts along Desa Sapaan, Central Hub, & outer island plazas
@@ -1157,6 +1180,7 @@ export function createMinecraftVillageWorld(palette: MaterialPalette): Minecraft
     const ly = getArchipelagoGroundY(lx, lz);
     post.position.y = ly;
     group.add(post);
+    detailProps.push({ obj: post, x: lx, z: lz, radiusSq: 150 * 150 });
     // Pole trunk (0.28m) + overhead lantern arm/head (y >= +2.38m, walkable underneath by Hero & NPCs)
     obstacles.push(
       { x: lx, z: lz, halfW: 0.2, halfD: 0.2, minY: ly, maxY: ly + 3.2 },
@@ -1179,6 +1203,7 @@ export function createMinecraftVillageWorld(palette: MaterialPalette): Minecraft
   anvilGroup.add(anvilBase, anvilWaist, anvilTop);
   anvilGroup.position.set(-18.5, anvilY, -7.5);
   group.add(anvilGroup);
+  detailProps.push({ obj: anvilGroup, x: -18.5, z: -7.5, radiusSq: 150 * 150 });
   obstacles.push({ x: -18.5, z: -7.5, halfW: 0.85, halfD: 0.65 });
 
   // Outdoor Satay Grill Cart in Pasar Rasa (-85.2, 51.0)
@@ -1194,6 +1219,7 @@ export function createMinecraftVillageWorld(palette: MaterialPalette): Minecraft
   grillGroup.add(grillTable, grillTray, embers);
   grillGroup.position.set(-85.2, grillY, 51.0);
   group.add(grillGroup);
+  detailProps.push({ obj: grillGroup, x: -85.2, z: 51.0, radiusSq: 150 * 150 });
   obstacles.push({ x: -85.2, z: 51.0, halfW: 0.7, halfD: 0.95 });
 
   const citizenPlans: Array<{
@@ -2297,6 +2323,7 @@ export function createMinecraftVillageWorld(palette: MaterialPalette): Minecraft
     critters,
     torchesFlame,
     smokePuffs,
+    detailProps,
     windUniforms,
     sunGroup,
     moonGroup,
@@ -2690,6 +2717,16 @@ export function updateMinecraftVillage(
   const animDistSqLimit = lowDetail ? 40 * 40 : 54 * 54;
 
   rig.windUniforms.uTime.value = elapsed;
+
+  for (let i = 0; i < rig.detailProps.length; i++) {
+    const dp = rig.detailProps[i];
+    if (!allowVisibilityCull || !hasHeroDist) {
+      if (!dp.obj.visible) dp.obj.visible = true;
+    } else {
+      const wantVis = getMinViewerDistSq(dp.x, dp.z, heroX, heroZ, camX, camZ) <= dp.radiusSq;
+      if (dp.obj.visible !== wantVis) dp.obj.visible = wantVis;
+    }
+  }
 
   if (rig.outpostBanner) {
     if (!hasHeroDist || getMinViewerDistSq(148, -92, heroX, heroZ, camX, camZ) <= 95 * 95) {

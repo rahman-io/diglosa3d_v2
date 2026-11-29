@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Award, Bookmark, BookOpen, ChevronRight, Compass, Heart, Languages, RotateCcw, SkipForward, Volume2, VolumeX } from 'lucide-react';
+import { Award, Bookmark, BookOpen, ChevronRight, Compass, Film, Heart, Languages, Pause, Play, RotateCcw, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { personalizePlayerText, ZONE_CAVE_STORIES } from '../data/diglosaCatalog';
 import { CharacterPresetId, ProjectedLabel, StoryDialogState } from '../types/game';
@@ -276,6 +276,38 @@ export const StoryOverlayModal: React.FC<StoryOverlayModalProps> = ({
   onVillageRescueChoice,
   onVillagePostSchoolChoice,
 }) => {
+  const [schoolVideoAutoPlay, setSchoolVideoAutoPlay] = useState(true);
+  const wasSchoolIntroRef = useRef(false);
+
+  const isSchoolVideo = story?.kind === 'village_school_intro';
+  const schoolBeat = story?.villageSchoolBeat;
+  const schoolStep = story?.step ?? 0;
+
+  useEffect(() => {
+    if (isSchoolVideo && !wasSchoolIntroRef.current) {
+      setSchoolVideoAutoPlay(true);
+    }
+    wasSchoolIntroRef.current = Boolean(isSchoolVideo);
+  }, [isSchoolVideo]);
+
+  useEffect(() => {
+    if (!isSchoolVideo || !schoolVideoAutoPlay) return;
+    const beatDurationsMs: Record<string, number> = {
+      arrive_knock: 4300,
+      teacher_emerge: 4800,
+      trio_respect_greeting: 5800,
+      teacher_praise_manners: 4800,
+      two_friends_farewell: 5400,
+      student_polite_request: 5400,
+      teacher_lesson_prep: 4600,
+    };
+    const delayMs = (schoolBeat && beatDurationsMs[schoolBeat]) || 4800;
+    const timer = window.setTimeout(() => {
+      onAdvance();
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [isSchoolVideo, schoolVideoAutoPlay, schoolBeat, schoolStep, onAdvance]);
+
   if (!story) return null;
 
   if (story.kind === 'owl_depart') {
@@ -679,8 +711,47 @@ export const StoryOverlayModal: React.FC<StoryOverlayModalProps> = ({
       : personalizePlayerText(story.speakerName, resolvedPlayerName);
 
   const topAccessory =
-    story.rewardSummary || story.ribbonQuote || (story.kind === 'defeat_exit' && story.defeatReason) ? (
-      <div className="flex max-w-xl flex-col gap-1.5 rounded-2xl border-2 border-amber-300/70 bg-slate-950/90 px-3.5 py-2.5 text-amber-50 shadow-xl">
+    story.kind === 'village_school_intro' ||
+    story.rewardSummary ||
+    story.ribbonQuote ||
+    (story.kind === 'defeat_exit' && story.defeatReason) ? (
+      <div className="flex max-w-2xl flex-col gap-1.5 rounded-2xl border-2 border-amber-300/70 bg-slate-950/92 px-3.5 py-2.5 text-amber-50 shadow-xl">
+        {story.kind === 'village_school_intro' && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-300/60 bg-emerald-900/75 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-emerald-100">
+                <Film className="h-3 w-3" />
+                <span>
+                  Video Percakapan {story.step + 1}/{(story.maxStep ?? 0) + 1}
+                </span>
+              </span>
+              <span className="truncate font-extrabold text-amber-100">
+                {story.sceneTitle || 'Adab & Tata Krama Menemui Guru'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSchoolVideoAutoPlay((prev) => !prev)}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[10px] font-black transition ${
+                schoolVideoAutoPlay
+                  ? 'border-emerald-300/75 bg-emerald-600/85 text-white hover:bg-emerald-500'
+                  : 'border-amber-300/60 bg-slate-800 text-amber-100 hover:bg-slate-700'
+              }`}
+            >
+              {schoolVideoAutoPlay ? (
+                <>
+                  <Pause className="h-3 w-3" />
+                  <span>Jeda Video</span>
+                </>
+              ) : (
+                <>
+                  <Play className="h-3 w-3" />
+                  <span>Putar Otomatis</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
         {story.kind === 'defeat_exit' && story.defeatReason && (
           <div className="flex items-center gap-2 text-xs font-extrabold text-rose-200">
             <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-white">
@@ -786,7 +857,13 @@ export const StoryOverlayModal: React.FC<StoryOverlayModalProps> = ({
                     ? lbl.id.includes('hero')
                       ? 'rounded-2xl border-2 border-amber-300 bg-slate-950/95 px-3 py-1 text-xs font-black text-amber-100'
                       : 'rounded-2xl border-2 border-emerald-300 bg-slate-950/95 px-3 py-1 text-xs font-black text-emerald-100'
-                    : story.kind === 'dungeon_prison_plea' ||
+                    : story.kind === 'village_school_intro'
+                      ? lbl.id.includes('hero')
+                        ? 'rounded-2xl border-2 border-sky-300 bg-slate-950/95 px-3 py-1 text-xs font-black text-sky-100'
+                        : lbl.id.includes('teacher')
+                        ? 'rounded-2xl border-2 border-emerald-300 bg-slate-950/95 px-3 py-1 text-xs font-black text-emerald-100'
+                        : 'rounded-2xl border-2 border-amber-300 bg-slate-950/95 px-3 py-1 text-xs font-black text-amber-100'
+                      : story.kind === 'dungeon_prison_plea' ||
                       (story.kind === 'dungeon_prison_torment' && lbl.id.includes('captive'))
                       ? 'rounded-2xl border-2 border-sky-300 bg-slate-950/95 px-3 py-1 text-xs font-black text-sky-100'
                       : story.kind === 'dungeon_door_guide'
