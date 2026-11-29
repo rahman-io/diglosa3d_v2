@@ -160,36 +160,56 @@ export const BattleArenaCanvas: React.FC<BattleArenaCanvasProps> = ({
     projMesh.visible = false;
     scene.add(projMesh);
 
-    // 3D Impact Sparks & K.O. Confetti Pool
+    // 3D Impact Sparks & K.O. Confetti Pool (pre-allocated to avoid per-burst Mesh/Scene allocations)
     const confettiGeo = new THREE.BoxGeometry(0.18, 0.11, 0.04);
     const confettiColors = [0xfacc15, 0x34d399, 0x38bdf8, 0xf43f5e, 0xa855f7, 0xfb923c];
     const confettiMats = confettiColors.map(
       (hex) => new THREE.MeshBasicMaterial({ color: hex }),
     );
-    const sparks: SparkParticle[] = [];
+    const MAX_ARENA_SPARKS = 72;
+    const sparkPool: Array<SparkParticle & { active: boolean }> = [];
+    for (let i = 0; i < MAX_ARENA_SPARKS; i++) {
+      const m = new THREE.Mesh(confettiGeo, confettiMats[0]);
+      m.visible = false;
+      scene.add(m);
+      sparkPool.push({
+        mesh: m,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        rx: 0,
+        ry: 0,
+        life: 0,
+        maxLife: 1,
+        active: false,
+      });
+    }
 
     const spawnBurst = (cx: number, cy: number, count: number, victoryTheme: boolean) => {
-      for (let i = 0; i < count; i++) {
+      let spawned = 0;
+      for (let i = 0; i < MAX_ARENA_SPARKS && spawned < count; i++) {
+        const slot = sparkPool[i];
+        if (slot.active) continue;
         const mat = victoryTheme
-          ? confettiMats[i % confettiMats.length]
-          : confettiMats[(i % 2 === 0 ? 3 : 4)];
-        const m = new THREE.Mesh(confettiGeo, mat);
-        m.position.set(
+          ? confettiMats[spawned % confettiMats.length]
+          : confettiMats[spawned % 2 === 0 ? 3 : 4];
+        slot.mesh.material = mat;
+        slot.mesh.position.set(
           cx + (Math.random() - 0.5) * 0.9,
           cy + (Math.random() - 0.5) * 0.6,
           (Math.random() - 0.5) * 0.9,
         );
-        scene.add(m);
-        sparks.push({
-          mesh: m,
-          vx: (Math.random() - 0.5) * (victoryTheme ? 6.5 : 4.2),
-          vy: 1.8 + Math.random() * (victoryTheme ? 5.2 : 3.2),
-          vz: (Math.random() - 0.5) * 3.0,
-          rx: (Math.random() - 0.5) * 10,
-          ry: (Math.random() - 0.5) * 10,
-          life: 0,
-          maxLife: victoryTheme ? 2.1 : 1.0,
-        });
+        slot.mesh.rotation.set(0, 0, 0);
+        slot.mesh.visible = true;
+        slot.vx = (Math.random() - 0.5) * (victoryTheme ? 6.5 : 4.2);
+        slot.vy = 1.8 + Math.random() * (victoryTheme ? 5.2 : 3.2);
+        slot.vz = (Math.random() - 0.5) * 3.0;
+        slot.rx = (Math.random() - 0.5) * 10;
+        slot.ry = (Math.random() - 0.5) * 10;
+        slot.life = 0;
+        slot.maxLife = victoryTheme ? 2.1 : 1.0;
+        slot.active = true;
+        spawned++;
       }
     };
 
@@ -376,13 +396,14 @@ export const BattleArenaCanvas: React.FC<BattleArenaCanvasProps> = ({
         dt,
       });
 
-      // Update sparks & confetti physics
-      for (let i = sparks.length - 1; i >= 0; i--) {
-        const s = sparks[i];
+      // Update pooled sparks & confetti physics
+      for (let i = 0; i < MAX_ARENA_SPARKS; i++) {
+        const s = sparkPool[i];
+        if (!s.active) continue;
         s.life += dt;
         if (s.life >= s.maxLife) {
-          scene.remove(s.mesh);
-          sparks.splice(i, 1);
+          s.active = false;
+          s.mesh.visible = false;
           continue;
         }
         s.vy -= 9.5 * dt;
@@ -436,7 +457,7 @@ export const BattleArenaCanvas: React.FC<BattleArenaCanvasProps> = ({
       document.removeEventListener('visibilitychange', onVisibility);
       io?.disconnect();
       ro.disconnect();
-      sparks.forEach((s) => scene.remove(s.mesh));
+      sparkPool.forEach((s) => scene.remove(s.mesh));
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) obj.geometry.dispose();
       });
@@ -447,7 +468,9 @@ export const BattleArenaCanvas: React.FC<BattleArenaCanvasProps> = ({
       confettiMats.forEach((m) => m.dispose());
       palette.dispose();
       envTex?.dispose();
+      const gl = renderer.getContext();
       renderer.dispose();
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
       if (renderer.domElement.parentElement === host) {
         host.removeChild(renderer.domElement);
       }

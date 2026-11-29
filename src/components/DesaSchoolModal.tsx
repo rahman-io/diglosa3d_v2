@@ -29,6 +29,7 @@ import { getWordsForZone, VOCAB_BY_ID } from '../data/vocabCatalog';
 import { VocabEntry, WordProgress } from '../types/game';
 import { DuolingoChallengeView } from './DuolingoChallengeView';
 import { RpgBoardPanel, RpgPillButton } from './RpgUiKit';
+import { getDevicePerfProfile } from '../utils/devicePerf';
 
 interface DesaSchoolModalProps {
   open: boolean;
@@ -219,8 +220,14 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
     : activeTopicGuide;
   const activeWordImage = activeWord ? VOCAB_IMAGE_BY_ID[activeWord.id] : undefined;
 
+  const useBlurBackdrop = !getDevicePerfProfile().isLowEnd;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/82 p-2.5 backdrop-blur-sm sm:p-4">
+    <div
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/86 p-2.5 sm:p-4 ${
+        useBlurBackdrop ? 'backdrop-blur-sm' : ''
+      }`}
+    >
       <div className="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden">
         <RpgBoardPanel className="flex max-h-[94dvh] flex-col overflow-hidden p-3 text-slate-100 shadow-2xl sm:p-5">
           {/* Header */}

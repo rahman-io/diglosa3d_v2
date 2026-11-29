@@ -32,7 +32,7 @@ import {
 import {
   generateRandomWaveSeed,
   rollRandomWaveCount,
-} from '../three/waveGenerator';
+} from '../utils/waveSeed';
 
 const ROOMS_COLLECTION = 'rooms';
 export const MAX_MULTIPLAYER_PLAYERS = 6;

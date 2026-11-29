@@ -22,7 +22,7 @@ import {
   VOCAB_CATALOG,
 } from './vocabCatalog';
 import { getCharacterPreset } from './characterPresets';
-import { OVERWORLD_ANCHORS } from '../three/archipelagoWorld';
+import { OVERWORLD_ANCHORS } from './worldAnchors';
 import type { NpcAppearanceVariant, NpcArchetypeId } from '../three/diverseNpcs';
 
 export const SAVE_KEY = 'hoot-a1-v1';

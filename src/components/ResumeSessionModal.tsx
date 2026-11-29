@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Crown, Globe, LogOut, Play, PlusCircle, Sparkles, User as UserIcon, Users } from 'lucide-react';
 import { getCharacterPreset } from '../data/characterPresets';
-import { readSavedGameSummary } from '../three/RpgWorldEngine';
+import { readSavedGameSummary } from '../utils/saveSummary';
 import { CharacterPresetId, MultiplayerRoomDoc } from '../types/game';
 import { RpgAvatarFrame, RpgBoardPanel, RpgNameplate, RpgPillButton } from './RpgUiKit';
 

@@ -162,6 +162,44 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      chunkSizeWarningLimit: 1800,
+      rolldownOptions: {
+        output: {
+          manualChunks(id: string) {
+            if (id.includes('node_modules')) {
+              if (id.includes('/three/') || id.includes('\\three\\')) {
+                return 'vendor-three';
+              }
+              if (id.includes('/firebase/') || id.includes('\\firebase\\') || id.includes('@firebase')) {
+                return 'vendor-firebase';
+              }
+              if (
+                id.includes('/react/') ||
+                id.includes('\\react\\') ||
+                id.includes('/react-dom/') ||
+                id.includes('\\react-dom\\') ||
+                id.includes('/scheduler/') ||
+                id.includes('\\scheduler\\')
+              ) {
+                return 'vendor-react';
+              }
+              if (id.includes('/lucide-react/') || id.includes('\\lucide-react\\') || id.includes('/motion/') || id.includes('\\motion\\')) {
+                return 'vendor-ui';
+              }
+            }
+            if (
+              id.includes('/src/data/vocabCatalog') ||
+              id.includes('/src/data/duolingoChallenges') ||
+              id.includes('/src/data/desaSchoolExplanations')
+            ) {
+              return 'vocab-data';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),

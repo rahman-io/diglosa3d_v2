@@ -6,7 +6,7 @@ import {
   RadarState,
   ZoneId,
 } from '../types/game';
-import { IELTS_TEMPORARILY_LOCKED, OVERWORLD_ANCHORS } from '../three/archipelagoWorld';
+import { IELTS_TEMPORARILY_LOCKED, OVERWORLD_ANCHORS } from '../data/worldAnchors';
 import { getDevicePerfProfile } from '../utils/devicePerf';
 
 const ZONE_SPOT_IMAGE_SRC: Partial<Record<RadarBlipKind, string>> = {
@@ -1303,7 +1303,7 @@ export const RadarMinimap: React.FC<RadarMinimapProps> = React.memo(({
     const bounds = snap ? snap.bounds : fallbackBounds;
     if (snap) {
       ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
+      ctx.imageSmoothingQuality = 'low';
       ctx.drawImage(snap.canvas, pad, pad, viewSize, viewSize);
     }
 
@@ -1321,53 +1321,74 @@ export const RadarMinimap: React.FC<RadarMinimapProps> = React.memo(({
       viewSize * 0.34,
     );
 
-    // 4. Draw Exact World-Aligned Tactical Blips (with edge clamping inside rounded-square)
-    const rank = (k: RadarBlipKind) =>
+    // 4. Draw Exact World-Aligned Tactical Blips in fixed rank buckets (zero Array.sort / Set churn)
+    const getRank = (k: RadarBlipKind): number =>
       k === 'starter' || k === 'swimsuit'
-        ? 6
-        : k === 'portal' || k === 'boss' || k === 'exit' || k === 'car' || k === 'plane' || k === 'airbase'
         ? 5
-        : k.startsWith('spot_') || k === 'guardian' || k === 'key' || k === 'prison'
+        : k === 'portal' || k === 'boss' || k === 'exit' || k === 'car' || k === 'plane' || k === 'airbase'
         ? 4
-        : k === 'door' || k === 'npc'
+        : k.startsWith('spot_') || k === 'guardian' || k === 'key' || k === 'prison'
         ? 3
-        : k === 'sea_monster' || k === 'sky_monster'
+        : k === 'door' || k === 'npc'
         ? 2
-        : 1;
-    const orderedBlips = [...radar.blips].sort((a, b) => rank(a.kind) - rank(b.kind));
+        : k === 'sea_monster' || k === 'sky_monster'
+        ? 1
+        : 0;
 
     const nearClampLimitSq = 145 * 145;
-    const clampedThreatIds = new Set<string>();
-    const nearestSea = radar.blips
-      .filter(
-        (b) =>
-          b.kind === 'sea_monster' &&
-          (radar.worldMode === 'ocean' ||
-            (b.x - radar.heroX) ** 2 + (b.z - radar.heroZ) ** 2 <= nearClampLimitSq),
-      )
-      .sort(
-        (a, b) =>
-          (a.x - radar.heroX) ** 2 +
-          (a.z - radar.heroZ) ** 2 -
-          ((b.x - radar.heroX) ** 2 + (b.z - radar.heroZ) ** 2),
-      );
-    for (let i = 0; i < (radar.worldMode === 'ocean' ? 3 : 2) && i < nearestSea.length; i++) {
-      clampedThreatIds.add(nearestSea[i].id);
-    }
-    const nearestSky = radar.blips
-      .filter(
-        (b) =>
-          b.kind === 'sky_monster' &&
-          (b.x - radar.heroX) ** 2 + (b.z - radar.heroZ) ** 2 <= nearClampLimitSq,
-      )
-      .sort(
-        (a, b) =>
-          (a.x - radar.heroX) ** 2 +
-          (a.z - radar.heroZ) ** 2 -
-          ((b.x - radar.heroX) ** 2 + (b.z - radar.heroZ) ** 2),
-      );
-    for (let i = 0; i < 2 && i < nearestSky.length; i++) {
-      clampedThreatIds.add(nearestSky[i].id);
+    const maxSeaThreats = radar.worldMode === 'ocean' ? 3 : 2;
+    let seaTop0Id = '';
+    let seaTop0D2 = Infinity;
+    let seaTop1Id = '';
+    let seaTop1D2 = Infinity;
+    let seaTop2Id = '';
+    let seaTop2D2 = Infinity;
+    let skyTop0Id = '';
+    let skyTop0D2 = Infinity;
+    let skyTop1Id = '';
+    let skyTop1D2 = Infinity;
+
+    const blips = radar.blips;
+    for (let i = 0; i < blips.length; i++) {
+      const b = blips[i];
+      if (b.kind === 'sea_monster') {
+        const dx = b.x - radar.heroX;
+        const dz = b.z - radar.heroZ;
+        const d2 = dx * dx + dz * dz;
+        if (radar.worldMode === 'ocean' || d2 <= nearClampLimitSq) {
+          if (d2 < seaTop0D2) {
+            seaTop2Id = seaTop1Id;
+            seaTop2D2 = seaTop1D2;
+            seaTop1Id = seaTop0Id;
+            seaTop1D2 = seaTop0D2;
+            seaTop0Id = b.id;
+            seaTop0D2 = d2;
+          } else if (d2 < seaTop1D2) {
+            seaTop2Id = seaTop1Id;
+            seaTop2D2 = seaTop1D2;
+            seaTop1Id = b.id;
+            seaTop1D2 = d2;
+          } else if (maxSeaThreats >= 3 && d2 < seaTop2D2) {
+            seaTop2Id = b.id;
+            seaTop2D2 = d2;
+          }
+        }
+      } else if (b.kind === 'sky_monster') {
+        const dx = b.x - radar.heroX;
+        const dz = b.z - radar.heroZ;
+        const d2 = dx * dx + dz * dz;
+        if (d2 <= nearClampLimitSq) {
+          if (d2 < skyTop0D2) {
+            skyTop1Id = skyTop0Id;
+            skyTop1D2 = skyTop0D2;
+            skyTop0Id = b.id;
+            skyTop0D2 = d2;
+          } else if (d2 < skyTop1D2) {
+            skyTop1Id = b.id;
+            skyTop1D2 = d2;
+          }
+        }
+      }
     }
 
     const minClampX = pad + 9;
@@ -1375,24 +1396,33 @@ export const RadarMinimap: React.FC<RadarMinimapProps> = React.memo(({
     const minClampY = pad + 9;
     const maxClampY = pad + viewSize - 9;
 
-    for (const b of orderedBlips) {
-      const keepClamped =
-        b.kind === 'starter' ||
-        b.kind === 'swimsuit' ||
-        b.kind === 'car' ||
-        b.kind === 'plane' ||
-        b.kind === 'airbase' ||
-        b.kind.startsWith('spot_') ||
-        b.kind === 'npc' ||
-        b.kind === 'portal' ||
-        b.kind === 'boss' ||
-        b.kind === 'exit' ||
-        b.kind === 'key' ||
-        b.kind === 'prison' ||
-        b.kind === 'hero_friend' ||
-        clampedThreatIds.has(b.id);
+    for (let layer = 0; layer <= 5; layer++) {
+      for (let i = 0; i < blips.length; i++) {
+        const b = blips[i];
+        if (getRank(b.kind) !== layer) continue;
+        const isClampedThreat =
+          (b.kind === 'sea_monster' &&
+            (b.id === seaTop0Id ||
+              b.id === seaTop1Id ||
+              (maxSeaThreats >= 3 && b.id === seaTop2Id))) ||
+          (b.kind === 'sky_monster' && (b.id === skyTop0Id || b.id === skyTop1Id));
+        const keepClamped =
+          b.kind === 'starter' ||
+          b.kind === 'swimsuit' ||
+          b.kind === 'car' ||
+          b.kind === 'plane' ||
+          b.kind === 'airbase' ||
+          b.kind.startsWith('spot_') ||
+          b.kind === 'npc' ||
+          b.kind === 'portal' ||
+          b.kind === 'boss' ||
+          b.kind === 'exit' ||
+          b.kind === 'key' ||
+          b.kind === 'prison' ||
+          b.kind === 'hero_friend' ||
+          isClampedThreat;
 
-      const pt = worldToMapPx(b.x, b.z, bounds, pad, pad, viewSize, viewSize);
+        const pt = worldToMapPx(b.x, b.z, bounds, pad, pad, viewSize, viewSize);
       const outOfBox =
         pt.sx < minClampX || pt.sx > maxClampX || pt.sy < minClampY || pt.sy > maxClampY;
 
@@ -1410,17 +1440,18 @@ export const RadarMinimap: React.FC<RadarMinimapProps> = React.memo(({
         ? 0.8
         : 0.86;
 
-      drawIcon(
-        ctx,
-        b.kind,
-        drawX,
-        drawY,
-        b.color,
-        Boolean(b.liberated),
-        Boolean(b.needsHelp),
-        pulse,
-        scale,
-      );
+        drawIcon(
+          ctx,
+          b.kind,
+          drawX,
+          drawY,
+          b.color,
+          Boolean(b.liberated),
+          Boolean(b.needsHelp),
+          pulse,
+          scale,
+        );
+      }
     }
 
     // 5. Hero Directional Chevron
@@ -1919,11 +1950,12 @@ export const Kingdom3DMap: React.FC<Kingdom3DMapProps> = ({
     };
 
     drawFrame();
+    const redrawMs = perf.isLowEnd ? 1100 : perf.isMobile ? 850 : 650;
     const timer = window.setInterval(() => {
       if (!document.hidden) drawFrame();
-    }, 500);
+    }, redrawMs);
     return () => window.clearInterval(timer);
-  }, [radar?.worldMode, dungeonName]);
+  }, [radar?.worldMode, dungeonName, radar?.heroX, radar?.heroZ]);
 
   const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!canvasRef.current) return;

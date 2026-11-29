@@ -5,9 +5,15 @@ import { createWeaponMesh } from '../three/weaponModels';
 import { WeaponId } from '../types/game';
 
 let cachedThumbnails: Partial<Record<WeaponId, string>> | null = null;
+let scheduledHandle: number | null = null;
+const pendingListeners = new Set<(thumbs: Partial<Record<WeaponId, string>>) => void>();
+
+export function getCachedWeaponThumbnails(): Partial<Record<WeaponId, string>> | null {
+  return cachedThumbnails;
+}
 
 /**
- * Renders each 3D weapon model once onto a transparent 128x128 PNG data URL
+ * Renders each 3D weapon model once onto a transparent 160x160 PNG data URL
  * using a short-lived offscreen WebGLRenderer so HUD weapon switchers can
  * display true 3D weapon silhouettes with zero runtime WebGL context overhead.
  */
@@ -92,4 +98,43 @@ export function getWeaponThumbnails(): Partial<Record<WeaponId, string>> {
   }
 
   return cachedThumbnails;
+}
+
+/**
+ * Schedules offscreen weapon thumbnail generation during idle browser time
+ * so initial HUD mount never blocks first paint with WebGL shader compilation.
+ */
+export function scheduleWeaponThumbnails(
+  onReady: (thumbs: Partial<Record<WeaponId, string>>) => void,
+): () => void {
+  if (cachedThumbnails) {
+    onReady(cachedThumbnails);
+    return () => undefined;
+  }
+  if (typeof window === 'undefined') return () => undefined;
+
+  pendingListeners.add(onReady);
+  if (scheduledHandle === null) {
+    const run = () => {
+      scheduledHandle = null;
+      const thumbs = getWeaponThumbnails();
+      const listeners = Array.from(pendingListeners);
+      pendingListeners.clear();
+      for (const fn of listeners) {
+        fn(thumbs);
+      }
+    };
+    const ric = (window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    }).requestIdleCallback;
+    if (typeof ric === 'function') {
+      scheduledHandle = ric(run, { timeout: 900 });
+    } else {
+      scheduledHandle = window.setTimeout(run, 260);
+    }
+  }
+
+  return () => {
+    pendingListeners.delete(onReady);
+  };
 }

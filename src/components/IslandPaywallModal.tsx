@@ -14,6 +14,7 @@ import { ZONE_INFO } from '../data/diglosaCatalog';
 import { auth } from '../firebase';
 import { ZoneId } from '../types/game';
 import { IslandEntitlementProof } from '../utils/saveIntegrity';
+import { getDevicePerfProfile } from '../utils/devicePerf';
 import { RpgBoardPanel, RpgPillButton } from './RpgUiKit';
 
 export type PaymentGatewayId = 'midtrans' | 'xendit';
@@ -183,8 +184,14 @@ export const IslandPaywallModal: React.FC<IslandPaywallModalProps> = ({
     }
   };
 
+  const useBlurBackdrop = !getDevicePerfProfile().isLowEnd;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-sm sm:p-5">
+    <div
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/84 p-3 sm:p-5 ${
+        useBlurBackdrop ? 'backdrop-blur-sm' : ''
+      }`}
+    >
       <div className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain">
         <RpgBoardPanel className="relative p-4 text-slate-100 shadow-2xl sm:p-6">
           <div className="mb-3 flex items-start justify-between gap-3 border-b border-amber-300/25 pb-3">

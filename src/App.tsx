@@ -1,23 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { RotateCw, Smartphone } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
 import { AssetDownloaderScreen } from './components/AssetDownloaderScreen';
-import { BattleQuizModal } from './components/BattleQuizModal';
-import { CaveCraftingModal } from './components/CaveCraftingModal';
-import { CaveSealModal } from './components/CaveSealModal';
-import { DesaSchoolModal } from './components/DesaSchoolModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { GameOverModal } from './components/GameOverModal';
-import { AcademySkillMode, IeltsAcademyModal } from './components/IeltsAcademyModal';
-import { IslandPaywallModal, IslandPaywallReason } from './components/IslandPaywallModal';
-import { LeaderboardModal } from './components/LeaderboardModal';
-import { LearningModeModal } from './components/LearningModeModal';
+import type { AcademySkillMode } from './components/IeltsAcademyModal';
+import type { IslandPaywallReason } from './components/IslandPaywallModal';
 import { LoginGateScreen } from './components/LoginGateScreen';
-import { MultiplayerHudOverlay } from './components/MultiplayerHudOverlay';
-import { NpcDialogueModal } from './components/NpcDialogueModal';
-import { PlayLobbyModal } from './components/PlayLobbyModal';
-import { ProfileModal } from './components/ProfileModal';
 import {
   getGlobalPwaInstallState,
   OfflineIndicator,
@@ -25,14 +14,8 @@ import {
   useOnlineStatus,
   usePWAInstall,
 } from './components/PwaControls';
-import { ResumeCountdownOverlay } from './components/ResumeCountdownOverlay';
-import { ResumeSessionModal } from './components/ResumeSessionModal';
-import { RetryConfirmModal } from './components/RetryConfirmModal';
-import { RpgHud } from './components/RpgHud';
-import { RpgSideModals, SideModalTab } from './components/RpgSideModals';
-import { StoryOverlayModal } from './components/StoryOverlayModal';
-import { TitleScreen } from './components/TitleScreen';
-import { VsMatchIntroModal, VsSquadMember } from './components/VsMatchIntroModal';
+import type { SideModalTab } from './components/RpgSideModals';
+import type { VsSquadMember } from './components/VsMatchIntroModal';
 import { auth, probeFirestoreReachable, signInWithGoogleAccount } from './firebase';
 import {
   fetchPublicLeaderboard,
@@ -51,7 +34,7 @@ import {
   runOfflineSyncDownload,
   SyncProgressState,
 } from './services/offlineSyncService';
-import { RpgWorldEngine } from './three/RpgWorldEngine';
+import type { RpgWorldEngine } from './three/RpgWorldEngine';
 import {
   getAlwaysFullscreenPref,
   getLandscapeOnlyPref,
@@ -114,13 +97,75 @@ import {
   updateMyMemberProfile,
   updateRoomGroupName,
 } from './services/multiplayerRoomService';
-import { SEA_MONSTER_SPAWNS, SKY_MONSTER_SPAWNS } from './three/monstersCatalog';
-import {
-  generateRandomSurfaceWave,
-  generateRandomWaveSeed,
-  rollRandomWaveCount,
-  summarizeWaveMonsters,
-} from './three/waveGenerator';
+import { generateRandomWaveSeed, rollRandomWaveCount } from './utils/waveSeed';
+
+const TitleScreen = lazy(() =>
+  import('./components/TitleScreen').then((m) => ({ default: m.TitleScreen })),
+);
+const RpgHud = lazy(() =>
+  import('./components/RpgHud').then((m) => ({ default: m.RpgHud })),
+);
+const BattleQuizModal = lazy(() =>
+  import('./components/BattleQuizModal').then((m) => ({ default: m.BattleQuizModal })),
+);
+const CaveCraftingModal = lazy(() =>
+  import('./components/CaveCraftingModal').then((m) => ({ default: m.CaveCraftingModal })),
+);
+const CaveSealModal = lazy(() =>
+  import('./components/CaveSealModal').then((m) => ({ default: m.CaveSealModal })),
+);
+const DesaSchoolModal = lazy(() =>
+  import('./components/DesaSchoolModal').then((m) => ({ default: m.DesaSchoolModal })),
+);
+const GameOverModal = lazy(() =>
+  import('./components/GameOverModal').then((m) => ({ default: m.GameOverModal })),
+);
+const IeltsAcademyModal = lazy(() =>
+  import('./components/IeltsAcademyModal').then((m) => ({ default: m.IeltsAcademyModal })),
+);
+const IslandPaywallModal = lazy(() =>
+  import('./components/IslandPaywallModal').then((m) => ({ default: m.IslandPaywallModal })),
+);
+const LeaderboardModal = lazy(() =>
+  import('./components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal })),
+);
+const LearningModeModal = lazy(() =>
+  import('./components/LearningModeModal').then((m) => ({ default: m.LearningModeModal })),
+);
+const MultiplayerHudOverlay = lazy(() =>
+  import('./components/MultiplayerHudOverlay').then((m) => ({
+    default: m.MultiplayerHudOverlay,
+  })),
+);
+const NpcDialogueModal = lazy(() =>
+  import('./components/NpcDialogueModal').then((m) => ({ default: m.NpcDialogueModal })),
+);
+const PlayLobbyModal = lazy(() =>
+  import('./components/PlayLobbyModal').then((m) => ({ default: m.PlayLobbyModal })),
+);
+const ProfileModal = lazy(() =>
+  import('./components/ProfileModal').then((m) => ({ default: m.ProfileModal })),
+);
+const ResumeCountdownOverlay = lazy(() =>
+  import('./components/ResumeCountdownOverlay').then((m) => ({
+    default: m.ResumeCountdownOverlay,
+  })),
+);
+const ResumeSessionModal = lazy(() =>
+  import('./components/ResumeSessionModal').then((m) => ({ default: m.ResumeSessionModal })),
+);
+const RetryConfirmModal = lazy(() =>
+  import('./components/RetryConfirmModal').then((m) => ({ default: m.RetryConfirmModal })),
+);
+const RpgSideModals = lazy(() =>
+  import('./components/RpgSideModals').then((m) => ({ default: m.RpgSideModals })),
+);
+const StoryOverlayModal = lazy(() =>
+  import('./components/StoryOverlayModal').then((m) => ({ default: m.StoryOverlayModal })),
+);
+const VsMatchIntroModal = lazy(() =>
+  import('./components/VsMatchIntroModal').then((m) => ({ default: m.VsMatchIntroModal })),
+);
 import {
   filterChatProfanity,
   P2pMeshTransport,
@@ -356,7 +401,7 @@ function DiglosaRpgApp() {
     squadName: string;
     isMultiplayer: boolean;
     members: VsSquadMember[];
-    wave: WaveMissionState;
+    wave: WaveMissionState | null;
   } | null>(null);
   const [dismissedVictorySeed, setDismissedVictorySeed] = useState<number>(0);
   const [activeRoom, setActiveRoom] = useState<MultiplayerRoomDoc | null>(null);
@@ -810,73 +855,84 @@ function DiglosaRpgApp() {
   }, [showAssetDownloader, hud.phase, difficultyPromptOpen, resumePromptOpen]);
 
   useEffect(() => {
-    if (!showAssetDownloader) {
+    const verified = Boolean(user && user.emailVerified);
+    if (!showAssetDownloader && authChecked && verified) {
       setWorldBootReady(true);
+    } else if (authChecked && !verified) {
+      setWorldBootReady(false);
     }
-  }, [showAssetDownloader]);
+  }, [showAssetDownloader, authChecked, user]);
 
-  // Mount 100% 3D RpgWorldEngine once asset splash finishes (so WebGL init never stalls network boot)
+  // Mount 100% 3D RpgWorldEngine lazily once asset splash + authentication succeed
   useEffect(() => {
     if (!worldBootReady) return;
     const el = mountRef.current;
     if (!el) return;
     let cancelled = false;
+    let rafId = 0;
     let engine: RpgWorldEngine | null = null;
-    const rafId = window.requestAnimationFrame(() => {
-      if (cancelled) return;
-      engine = new RpgWorldEngine(el, {
-        onHudUpdate: (snapshot) => setHud(snapshot),
-        onStartBattle: (battle) => setActiveBattle(battle),
-        onStartLearning: (session) => setActiveLearning(session),
-        onOpenNpcDialogue: (npcId) => setDialogueNpcId(npcId),
-        onOpenAcademyExam: (skill) => setActiveAcademySkill(skill),
-        onOpenCaveSeal: (seal) => setActiveCaveSeal(seal),
-        onOpenCrafting: () => setCraftingOpen(true),
-        onOpenIslandPaywall: (reason, targetZoneId) => {
-          setSideTab(null);
-          setPaywallModal({ reason, targetZoneId });
-        },
-        onOpenDesaSchool: () => {
-          setSideTab(null);
-          setDesaSchoolOpen(true);
-        },
-        onMultiplayerPacket: (pkt, targetUid) => {
-          const transport = transportRef.current;
-          if (!transport) return;
-          const curRoomId = activeRoomRef.current?.roomId;
-          if (targetUid) {
-            const sentP2p = transport.sendReliableToPeer(targetUid, pkt);
-            if (!sentP2p && curRoomId && pkt.t === 'wsync' && engineRef.current) {
-              void publishRoomRelayEvent(curRoomId, engineRef.current.buildProgressSyncPacket());
-              void publishRoomRelayEvent(curRoomId, engineRef.current.buildClockSyncPacket());
-            }
-          } else {
-            transport.sendReliableToAll(pkt);
-            if (
-              curRoomId &&
-              transport.hasMissingP2pPeers() &&
-              (pkt.t === 'm_hit' ||
-                pkt.t === 'm_kill' ||
-                pkt.t === 'heal' ||
-                pkt.t === 'prog' ||
-                pkt.t === 'clock')
-            ) {
-              void publishRoomRelayEvent(curRoomId, pkt);
-            }
-          }
-        },
+    void import('./three/RpgWorldEngine')
+      .then(({ RpgWorldEngine: WorldEngine }) => {
+        if (cancelled) return;
+        rafId = window.requestAnimationFrame(() => {
+          if (cancelled) return;
+          engine = new WorldEngine(el, {
+            onHudUpdate: (snapshot) => setHud(snapshot),
+            onStartBattle: (battle) => setActiveBattle(battle),
+            onStartLearning: (session) => setActiveLearning(session),
+            onOpenNpcDialogue: (npcId) => setDialogueNpcId(npcId),
+            onOpenAcademyExam: (skill) => setActiveAcademySkill(skill),
+            onOpenCaveSeal: (seal) => setActiveCaveSeal(seal),
+            onOpenCrafting: () => setCraftingOpen(true),
+            onOpenIslandPaywall: (reason, targetZoneId) => {
+              setSideTab(null);
+              setPaywallModal({ reason, targetZoneId });
+            },
+            onOpenDesaSchool: () => {
+              setSideTab(null);
+              setDesaSchoolOpen(true);
+            },
+            onMultiplayerPacket: (pkt, targetUid) => {
+              const transport = transportRef.current;
+              if (!transport) return;
+              const curRoomId = activeRoomRef.current?.roomId;
+              if (targetUid) {
+                const sentP2p = transport.sendReliableToPeer(targetUid, pkt);
+                if (!sentP2p && curRoomId && pkt.t === 'wsync' && engineRef.current) {
+                  void publishRoomRelayEvent(curRoomId, engineRef.current.buildProgressSyncPacket());
+                  void publishRoomRelayEvent(curRoomId, engineRef.current.buildClockSyncPacket());
+                }
+              } else {
+                transport.sendReliableToAll(pkt);
+                if (
+                  curRoomId &&
+                  transport.hasMissingP2pPeers() &&
+                  (pkt.t === 'm_hit' ||
+                    pkt.t === 'm_kill' ||
+                    pkt.t === 'heal' ||
+                    pkt.t === 'prog' ||
+                    pkt.t === 'clock')
+                ) {
+                  void publishRoomRelayEvent(curRoomId, pkt);
+                }
+              }
+            },
+          });
+          engine.setLocalAppearance(characterId, playerName);
+          engine.setAccountUid(user?.uid ?? null);
+          engine.setBackgroundIdle(
+            showAssetDownloader || !authChecked || !Boolean(user && user.emailVerified),
+          );
+          engineRef.current = engine;
+          setEngineMounted(true);
+        });
+      })
+      .catch((err) => {
+        console.error('[App] Failed to load RpgWorldEngine:', err);
       });
-      engine.setLocalAppearance(characterId, playerName);
-      engine.setAccountUid(user?.uid ?? null);
-      engine.setBackgroundIdle(
-        showAssetDownloader || !authChecked || !Boolean(user && user.emailVerified),
-      );
-      engineRef.current = engine;
-      setEngineMounted(true);
-    });
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(rafId);
+      if (rafId) window.cancelAnimationFrame(rafId);
       setEngineMounted(false);
       if (engine) {
         engine.dispose();
@@ -1347,8 +1403,13 @@ function DiglosaRpgApp() {
     return true;
   }, []);
 
-  const buildWaveMissionPreview = useCallback(
-    (waveSeed: number, waveCount: number, squadLabel: string): WaveMissionState => {
+  const loadWaveMissionPreview = useCallback(
+    async (waveSeed: number, waveCount: number, squadLabel: string): Promise<WaveMissionState> => {
+      const [{ generateRandomSurfaceWave, summarizeWaveMonsters }, { SEA_MONSTER_SPAWNS, SKY_MONSTER_SPAWNS }] =
+        await Promise.all([
+          import('./three/waveGenerator'),
+          import('./three/monstersCatalog'),
+        ]);
       const wavePreview = generateRandomSurfaceWave(waveSeed, waveCount);
       const combinedEntries = [
         ...wavePreview.spawns.map((s) => ({ type: s.type, combatOnly: s.combatOnly })),
@@ -1449,7 +1510,12 @@ function DiglosaRpgApp() {
           squadName,
           isMultiplayer: true,
           members: baseMembers,
-          wave: buildWaveMissionPreview(waveSeed, waveCount, squadName),
+          wave: null,
+        });
+        void loadWaveMissionPreview(waveSeed, waveCount, squadName).then((wave) => {
+          setVsIntroData((prev) =>
+            prev && prev.isMultiplayer && prev.squadName === squadName ? { ...prev, wave } : prev,
+          );
         });
       } else {
         setVsIntroData(null);
@@ -1473,7 +1539,7 @@ function DiglosaRpgApp() {
       hud.settings.aimMode,
       user?.uid,
       roomMembers,
-      buildWaveMissionPreview,
+      loadWaveMissionPreview,
       startResumeCountdown,
     ],
   );
@@ -2251,7 +2317,12 @@ function DiglosaRpgApp() {
             isMe: true,
           },
         ],
-        wave: buildWaveMissionPreview(waveSeed, waveCount, soloSquadName),
+        wave: null,
+      });
+      void loadWaveMissionPreview(waveSeed, waveCount, soloSquadName).then((wave) => {
+        setVsIntroData((prev) =>
+          prev && !prev.isMultiplayer && prev.squadName === soloSquadName ? { ...prev, wave } : prev,
+        );
       });
       setHudTutorialRunKey((k) => k + 1);
     },
@@ -2263,7 +2334,7 @@ function DiglosaRpgApp() {
       playerName,
       user?.uid,
       hud.settings.aimMode,
-      buildWaveMissionPreview,
+      loadWaveMissionPreview,
     ],
   );
 
@@ -2585,9 +2656,34 @@ function DiglosaRpgApp() {
         Boolean(paywallModal) ||
         desaSchoolOpen));
 
+  const shouldPause3dRender =
+    shouldIdle3dWorld ||
+    difficultyPromptOpen ||
+    resumePromptOpen ||
+    retryConfirmOpen ||
+    profileOpen ||
+    leaderboardOpen ||
+    Boolean(sideTab) ||
+    Boolean(vsIntroData) ||
+    Boolean(paywallModal) ||
+    desaSchoolOpen ||
+    Boolean(activeBattle) ||
+    Boolean(activeLearning) ||
+    Boolean(activeAcademySkill) ||
+    Boolean(activeCaveSeal) ||
+    craftingOpen ||
+    Boolean(dialogueNpcId) ||
+    Boolean(resumeCountdown) ||
+    hud.phase === 'gameover' ||
+    hud.phase === 'paused';
+
   useEffect(() => {
     engineRef.current?.setBackgroundIdle(shouldIdle3dWorld);
-  }, [shouldIdle3dWorld, worldBootReady]);
+  }, [shouldIdle3dWorld, worldBootReady, engineMounted]);
+
+  useEffect(() => {
+    engineRef.current?.setRenderPaused(shouldPause3dRender);
+  }, [shouldPause3dRender, worldBootReady, engineMounted]);
 
   // Restore exact active stage after browser refresh or PWA update reload
   useEffect(() => {
@@ -2773,7 +2869,7 @@ function DiglosaRpgApp() {
       mpRoomId: activeRoom?.roomId ?? null,
       sideTab,
       leaderboardOpen,
-      vsIntroData,
+      vsIntroData: vsIntroData?.wave ? { ...vsIntroData, wave: vsIntroData.wave } : null,
       activeLearning: hud.phase === 'learning' ? activeLearning : null,
       updatedAt: Date.now(),
     });
@@ -2885,484 +2981,526 @@ function DiglosaRpgApp() {
         />
       )}
 
-      {hud.phase === 'title' &&
-        authChecked &&
-        isAuthenticatedUser &&
-        sessionRestoreDone &&
-        !difficultyPromptOpen &&
-        !resumePromptOpen && (
-        <TitleScreen
-          hasSavedGame={hud.hasSavedGame}
-          hasResumableRoom={Boolean(resumableRoom)}
-          onContinue={handleContinue}
-          onStartNew={handleRequestRetry}
-          onPlayMenu={handlePlayMenu}
-          onQuickLearn={(mode) => {
-            if (getAlwaysFullscreenPref()) void requestAppFullscreen();
-            quickLearnStandaloneRef.current = true;
-            engineRef.current?.startQuickLearning(mode);
-          }}
-          onOpenLeaderboard={() => setLeaderboardOpen(true)}
-          onOpenGuide={() => setSideTab('guide')}
-          onOpenProfile={() => setProfileOpen(true)}
-          playerName={playerName}
-          characterId={characterId}
-          bestLocalScore={bestLocalScore}
-          user={user}
-          onSignOut={handleSignOut}
-          muted={muted}
-          onToggleMute={handleToggleMute}
-          disableShortcuts={
-            showAssetDownloader ||
-            difficultyPromptOpen ||
-            resumePromptOpen ||
-            retryConfirmOpen ||
-            profileOpen ||
-            leaderboardOpen ||
-            Boolean(sideTab) ||
-            Boolean(resumeCountdown)
-          }
-          offlineReady={offlineReady}
-          offlineVersion={offlineVersion}
-          onOpenOfflineSync={() => void runServerAndCacheCheck(true)}
-        />
-      )}
-
-      {!paywallModal &&
-        !desaSchoolOpen &&
-        (hud.phase === 'playing' ||
-          (hud.phase === 'story' &&
-            hud.storyDialog?.kind !== 'prologue' &&
-            hud.storyDialog?.kind !== 'owl_depart' &&
-            hud.storyDialog?.kind !== 'village_ambush' &&
-            hud.storyDialog?.kind !== 'village_rescue_escort') ||
-          hud.phase === 'battle' ||
-          hud.phase === 'learning' ||
-          hud.phase === 'dialogue' ||
-          hud.phase === 'academy' ||
-          hud.phase === 'paused' ||
-          hud.phase === 'gameover') && (
-        <RpgHud
-          hud={hud}
-          muted={muted}
-          onToggleMute={handleToggleMute}
-          onToggleCamera={() => engineRef.current?.toggleCameraMode()}
-          onSelectHotbar={(slot) => engineRef.current?.selectHotbarSlot(slot)}
-          onPause={() =>
-            engineRef.current?.setPhase(hud.phase === 'paused' ? 'playing' : 'paused')
-          }
-          onOpenBag={() => setSideTab('bag')}
-          onOpenKamus={() => setSideTab('kamus')}
-          onOpenQuests={() => setSideTab('quests')}
-          onOpenMap={() => setSideTab('map')}
-          onOpenGuide={() => setSideTab('guide')}
-          onOpenOptions={() => setSideTab('options')}
-          onOpenLeaderboard={() => setLeaderboardOpen(true)}
-          onOpenProfile={() => setProfileOpen(true)}
-          onPrimaryAction={() => engineRef.current?.triggerPrimaryAction()}
-          onFireWeapon={() => engineRef.current?.fireActiveWeapon(false)}
-          onSetFireHeld={(held) => engineRef.current?.setFireHeld(held)}
-          onBuyAmmo={() => engineRef.current?.buyAmmoWithDiamonds()}
-          onToggleAim={() => engineRef.current?.toggleAimMode()}
-          onToggleAimMode={() => engineRef.current?.toggleAimModeSetting()}
-          onSetSwimStyle={(style) => engineRef.current?.setSwimStylePreference(style)}
-          onCycleSwimStyle={() => engineRef.current?.cycleSwimStyle()}
-          onTogglePointerLock={() => engineRef.current?.togglePointerLock()}
-          onJump={() => engineRef.current?.jumpHero()}
-          onOpenCrafting={() => engineRef.current?.openCraftingTable()}
-          onVirtualMove={(vx, vz) => engineRef.current?.setVirtualMove(vx, vz)}
-          onExitDungeon={() => engineRef.current?.exitDungeon()}
-          onEnterOcean={() => engineRef.current?.toggleDiveOcean()}
-          onDiveOcean={() => engineRef.current?.toggleDiveOcean()}
-          onGoToSwimSuit={() => engineRef.current?.walkToSwimSuit()}
-          onOceanVertical={(dir, held) => engineRef.current?.setOceanVerticalInput(dir, held)}
-          onToggleOceanTurtle={() => engineRef.current?.toggleOceanTurtleMount()}
-          onCraftDivingGear={(gearId, method) => engineRef.current?.craftOrBuyDivingGear(gearId, method)}
-          onEatOceanFood={() => engineRef.current?.eatOceanFood()}
-          getLiveMapSnapshot={(kind) => engineRef.current?.getLiveMapSnapshot(kind) ?? null}
-          voiceListening={voiceListening}
-          voiceSupported={isVoiceCommandSupported()}
-          voiceTranscript={voiceTranscript}
-          voiceLastAction={voiceLastAction}
-          onToggleVoice={handleToggleVoice}
-          multiplayerActive={Boolean(activeRoom && isMultiplayerPlaying)}
-          onHelpTeammate={() => engineRef.current?.helpNearbyTeammate()}
-          onToggleCar={() => engineRef.current?.enterOrExitCar()}
-          onCarControl={(ctrl, held) => engineRef.current?.setCarControl(ctrl, held)}
-          onToggleCarHandbrake={() => engineRef.current?.toggleCarHandbrake()}
-          onToggleCarHeadlights={() => engineRef.current?.toggleCarHeadlights()}
-          onCarHorn={() => engineRef.current?.honkCarHorn()}
-          onTogglePlane={() => engineRef.current?.enterOrExitPlane()}
-          onPlaneControl={(ctrl, held) => engineRef.current?.setPlaneControl(ctrl, held)}
-          onSelectPlaneAmmo={(ammo) => engineRef.current?.selectPlaneAmmo(ammo)}
-          onFirePlaneWeapon={() => engineRef.current?.firePlaneWeapon()}
-          onSetPlaneFireHeld={(held) => engineRef.current?.setPlaneFireHeld(held)}
-          tutorialRunKey={hudTutorialRunKey}
-          suppressTutorial={
-            Boolean(resumeCountdown) ||
-            Boolean(vsIntroData) ||
-            Boolean(activeBattle) ||
-            Boolean(activeLearning) ||
-            Boolean(activeAcademySkill) ||
-            Boolean(activeCaveSeal) ||
-            craftingOpen ||
-            Boolean(dialogueNpcId) ||
-            Boolean(sideTab) ||
-            Boolean(paywallModal) ||
-            desaSchoolOpen ||
-            profileOpen ||
-            resumePromptOpen ||
-            retryConfirmOpen ||
-            leaderboardOpen ||
-            difficultyPromptOpen ||
-            showAssetDownloader ||
-            isPortraitTouch
-          }
-        />
-      )}
-
-      {activeRoom && isMultiplayerPlaying && hud.phase === 'playing' && (
-        <MultiplayerHudOverlay
-          room={activeRoom}
-          members={roomMembers}
-          myUid={user?.uid ?? null}
-          connectedPeers={p2pStats.connectedPeers}
-          messages={chatMessages}
-          teamStats={Object.values(teamStatsMap)}
-          micEnabled={micEnabled}
-          localSpeaking={localSpeaking}
-          muteAllVoice={muteAllVoice}
-          voiceError={voiceChatError}
-          onSendChat={handleSendChat}
-          onToggleMic={() => void handleToggleMabarMic()}
-          onToggleMuteAllVoice={handleToggleMuteAllVoice}
-          onLeaveRoom={() => void handleLeaveMultiplayerRoom(true).catch(() => undefined)}
-        />
-      )}
-
-      <StoryOverlayModal
-        story={hud.phase === 'story' && !vsIntroData ? hud.storyDialog : null}
-        characterId={characterId}
-        playerName={playerName}
-        projectedLabels={hud.projectedLabels}
-        muted={muted}
-        onToggleMute={handleToggleMute}
-        onAdvance={() => engineRef.current?.advanceStory()}
-        onSkip={() => engineRef.current?.skipStory()}
-        onDefeatChoice={(returnToZone) => engineRef.current?.resolveDefeatExitChoice(returnToZone)}
-        onHutanSatwaChoice={(continueNow) =>
-          engineRef.current?.resolveHutanSatwaRefugeeChoice(continueNow)
-        }
-      />
-
-      <LearningModeModal
-        session={activeLearning}
-        difficulty={hud.settings.difficulty}
-        qtimerEnabled={hud.settings.qtimer}
-        wordProgress={hud.wordProgress}
-        onRecordWord={(vocabId, ok, noLevel) =>
-          engineRef.current?.recordWordAttempt(vocabId, ok, noLevel)
-        }
-        onComplete={(ctx, pct, xpEarned, cekPassed) => {
-          setActiveLearning(null);
-          engineRef.current?.completeLearningSession(ctx, pct, xpEarned, cekPassed);
-        }}
-        onClose={() => {
-          setActiveLearning(null);
-          engineRef.current?.setPhase(hud.phase === 'title' ? 'title' : 'playing');
-        }}
-      />
-
-      <IeltsAcademyModal
-        skill={activeAcademySkill}
-        onCompleteSkill={(skill, pct) => engineRef.current?.recordIeltsScore(skill, pct)}
-        onClose={() => {
-          setActiveAcademySkill(null);
-          engineRef.current?.setPhase('playing');
-        }}
-      />
-
-      <CaveSealModal
-        seal={activeCaveSeal}
-        wordProgress={hud.wordProgress}
-        onResolve={(blockId, correct, vocabId) => {
-          setActiveCaveSeal(null);
-          engineRef.current?.resolveWordSeal(blockId, correct, vocabId);
-        }}
-        onClose={() => {
-          setActiveCaveSeal(null);
-          engineRef.current?.setPhase('playing');
-        }}
-      />
-
-      <CaveCraftingModal
-        open={craftingOpen}
-        hud={hud}
-        onCraft={(recipe) => engineRef.current?.craftCaveItem(recipe)}
-        onClose={() => {
-          setCraftingOpen(false);
-          engineRef.current?.setPhase('playing');
-        }}
-      />
-
-      <DesaSchoolModal
-        open={desaSchoolOpen}
-        playerName={playerName}
-        wordProgress={hud.wordProgress}
-        onRecordWord={(vocabId, correct, noLevel, deferSync) =>
-          engineRef.current?.recordWordAttempt(vocabId, correct, noLevel, deferSync)
-        }
-        onClose={() => {
-          soundEngine.stopSpeech();
-          setDesaSchoolOpen(false);
-          engineRef.current?.setPhase('playing');
-        }}
-      />
-
-      <IslandPaywallModal
-        open={Boolean(paywallModal)}
-        reason={paywallModal?.reason ?? 'post_refugee'}
-        targetZoneId={paywallModal?.targetZoneId}
-        playerName={playerName}
-        onDecline={() => {
-          const reason = paywallModal?.reason;
-          setPaywallModal(null);
-          if (reason === 'post_refugee') {
-            engineRef.current?.startVillagerSchoolInviteScene();
-          } else {
-            engineRef.current?.dismissLockedBorderPrompt();
-          }
-        }}
-        onUnlocked={(proof) => {
-          setPaywallModal(null);
-          engineRef.current?.unlockOtherIslands(proof);
-        }}
-        onClose={() => {
-          setPaywallModal(null);
-          engineRef.current?.dismissLockedBorderPrompt();
-        }}
-      />
-
-      <BattleQuizModal
-        battle={activeBattle}
-        characterId={characterId}
-        playerName={playerName}
-        playerHp={hud.hp}
-        playerMaxHp={hud.maxHp}
-        activeWeapon={hud.activeWeapon}
-        hasWeapon={hud.ownedWeapons.length > 0}
-        difficulty={hud.settings.difficulty}
-        ownedRelics={hud.ownedRelics}
-        wordProgress={hud.wordProgress}
-        onUseHealHeart={() => engineRef.current?.healOneHeart()}
-        onAnswerResult={(correct, vocabId, opts) =>
-          engineRef.current?.applyBattleAnswer(correct, vocabId, opts)
-        }
-        onBattleEnd={(outcome, battle) => {
-          setActiveBattle(null);
-          engineRef.current?.finishBattle(outcome, battle);
-        }}
-      />
-
-      <NpcDialogueModal
-        npcId={dialogueNpcId}
-        characterId={characterId}
-        playerName={playerName}
-        quests={hud.quests}
-        wordProgress={hud.wordProgress}
-        liberatedZones={hud.liberatedZones}
-        captiveRescuedZones={hud.captiveRescuedZones ?? []}
-        ribbons={hud.ribbons}
-        activeZoneId={hud.activeZoneId}
-        activeZoneIslandRemaining={hud.areaMonsterStats.zoneIslandRemaining}
-        areaDoorsCleared={hud.areaDoorsCleared}
-        isNightTime={hud.worldTime.phase === 'malam'}
-        nightPermittedZones={hud.nightPermittedZones}
-        onClose={() => {
-          setDialogueNpcId(null);
-          engineRef.current?.setPhase('playing');
-        }}
-        onAcceptOrClaimQuest={(npcId) => engineRef.current?.acceptQuest(npcId)}
-        onLearnVocab={(ids) => engineRef.current?.learnVocabFromNpc(ids)}
-        onEnterDungeon={(zoneId, isMixedChallenge) => {
-          setDialogueNpcId(null);
-          engineRef.current?.enterZoneDungeon(zoneId, isMixedChallenge);
-        }}
-      />
-
-      <RpgSideModals
-        tab={sideTab}
-        hud={hud}
-        playerName={playerName}
-        getLiveMapSnapshot={(kind) => engineRef.current?.getLiveMapSnapshot(kind) ?? null}
-        onClose={() => setSideTab(null)}
-        onOpenGuide={() => setSideTab('guide')}
-        onEquipWeapon={(id) => engineRef.current?.equipWeapon(id)}
-        onStartAmmoQuiz={() => engineRef.current?.startAmmoQuiz()}
-        onStartQuickLearn={(mode, catId, zoneId) =>
-          engineRef.current?.startQuickLearning(mode, catId, zoneId)
-        }
-        onTeleportZone={(zoneId) => engineRef.current?.teleportToZone(zoneId)}
-        onEnterDungeon={(zoneId) => engineRef.current?.enterZoneDungeon(zoneId, false)}
-        onEnterIelts={() => engineRef.current?.startIeltsTrial()}
-        onExitDungeon={() => engineRef.current?.exitDungeon()}
-        onWalkToSwimSuit={() => engineRef.current?.walkToSwimSuit()}
-        onDiveOcean={() => engineRef.current?.toggleDiveOcean()}
-        onUpdateSettings={(partial) => engineRef.current?.updateSettings(partial)}
-        onOpenOfflineSync={() => void runServerAndCacheCheck(true)}
-        onOpenProfile={() => setProfileOpen(true)}
-        user={user}
-        onSignOut={handleSignOut}
-      />
-
-      {!vsIntroData && !resumeCountdown && !paywallModal && !desaSchoolOpen && (
-        <GameOverModal
-          hud={hud}
-          playerName={playerName}
-          onResume={() => engineRef.current?.setPhase('playing')}
-          onRestart={handleRequestRetry}
-          onQuitToTitle={() => {
-            clearActiveSessionStage();
-            quickLearnStandaloneRef.current = false;
-            if (activeRoom) {
-              void handleLeaveMultiplayerRoom(true).catch(() => undefined);
-            } else {
-              window.location.reload();
+      <Suspense fallback={null}>
+        {hud.phase === 'title' &&
+          authChecked &&
+          isAuthenticatedUser &&
+          sessionRestoreDone &&
+          !difficultyPromptOpen &&
+          !resumePromptOpen && (
+          <TitleScreen
+            hasSavedGame={hud.hasSavedGame}
+            hasResumableRoom={Boolean(resumableRoom)}
+            onContinue={handleContinue}
+            onStartNew={handleRequestRetry}
+            onPlayMenu={handlePlayMenu}
+            onQuickLearn={(mode) => {
+              if (getAlwaysFullscreenPref()) void requestAppFullscreen();
+              quickLearnStandaloneRef.current = true;
+              engineRef.current?.startQuickLearning(mode);
+            }}
+            onOpenLeaderboard={() => setLeaderboardOpen(true)}
+            onOpenGuide={() => setSideTab('guide')}
+            onOpenProfile={() => setProfileOpen(true)}
+            playerName={playerName}
+            characterId={characterId}
+            bestLocalScore={bestLocalScore}
+            user={user}
+            onSignOut={handleSignOut}
+            muted={muted}
+            onToggleMute={handleToggleMute}
+            disableShortcuts={
+              showAssetDownloader ||
+              difficultyPromptOpen ||
+              resumePromptOpen ||
+              retryConfirmOpen ||
+              profileOpen ||
+              leaderboardOpen ||
+              Boolean(sideTab) ||
+              Boolean(resumeCountdown)
             }
-          }}
-          onOpenLeaderboard={() => setLeaderboardOpen(true)}
-          cloudSyncNote={cloudSyncNote}
-        />
-      )}
+            offlineReady={offlineReady}
+            offlineVersion={offlineVersion}
+            onOpenOfflineSync={() => void runServerAndCacheCheck(true)}
+          />
+        )}
 
-      <VsMatchIntroModal
-        open={Boolean(vsIntroData)}
-        variant="intro"
-        squadName={vsIntroData?.squadName || ''}
-        isMultiplayer={Boolean(vsIntroData?.isMultiplayer)}
-        members={vsIntroData?.members || []}
-        wave={vsIntroData?.wave || null}
-        onEnterBattle={() => {
-          const wasMp = vsIntroData?.isMultiplayer;
-          setVsIntroData(null);
-          if (wasMp) {
-            engineRef.current?.setPhase('playing');
-          }
-        }}
-      />
+        {!paywallModal &&
+          !desaSchoolOpen &&
+          (hud.phase === 'playing' ||
+            (hud.phase === 'story' &&
+              hud.storyDialog?.kind !== 'prologue' &&
+              hud.storyDialog?.kind !== 'owl_depart' &&
+              hud.storyDialog?.kind !== 'village_ambush' &&
+              hud.storyDialog?.kind !== 'village_rescue_escort') ||
+            hud.phase === 'battle' ||
+            hud.phase === 'learning' ||
+            hud.phase === 'dialogue' ||
+            hud.phase === 'academy' ||
+            hud.phase === 'paused' ||
+            hud.phase === 'gameover') && (
+            <RpgHud
+              hud={hud}
+              muted={muted}
+              onToggleMute={handleToggleMute}
+              onToggleCamera={() => engineRef.current?.toggleCameraMode()}
+              onSelectHotbar={(slot) => engineRef.current?.selectHotbarSlot(slot)}
+              onPause={() =>
+                engineRef.current?.setPhase(hud.phase === 'paused' ? 'playing' : 'paused')
+              }
+              onOpenBag={() => setSideTab('bag')}
+              onOpenKamus={() => setSideTab('kamus')}
+              onOpenQuests={() => setSideTab('quests')}
+              onOpenMap={() => setSideTab('map')}
+              onOpenGuide={() => setSideTab('guide')}
+              onOpenOptions={() => setSideTab('options')}
+              onOpenLeaderboard={() => setLeaderboardOpen(true)}
+              onOpenProfile={() => setProfileOpen(true)}
+              onPrimaryAction={() => engineRef.current?.triggerPrimaryAction()}
+              onFireWeapon={() => engineRef.current?.fireActiveWeapon(false)}
+              onSetFireHeld={(held) => engineRef.current?.setFireHeld(held)}
+              onBuyAmmo={() => engineRef.current?.buyAmmoWithDiamonds()}
+              onToggleAim={() => engineRef.current?.toggleAimMode()}
+              onToggleAimMode={() => engineRef.current?.toggleAimModeSetting()}
+              onSetSwimStyle={(style) => engineRef.current?.setSwimStylePreference(style)}
+              onCycleSwimStyle={() => engineRef.current?.cycleSwimStyle()}
+              onTogglePointerLock={() => engineRef.current?.togglePointerLock()}
+              onJump={() => engineRef.current?.jumpHero()}
+              onOpenCrafting={() => engineRef.current?.openCraftingTable()}
+              onVirtualMove={(vx, vz) => engineRef.current?.setVirtualMove(vx, vz)}
+              onExitDungeon={() => engineRef.current?.exitDungeon()}
+              onEnterOcean={() => engineRef.current?.toggleDiveOcean()}
+              onDiveOcean={() => engineRef.current?.toggleDiveOcean()}
+              onGoToSwimSuit={() => engineRef.current?.walkToSwimSuit()}
+              onOceanVertical={(dir, held) => engineRef.current?.setOceanVerticalInput(dir, held)}
+              onToggleOceanTurtle={() => engineRef.current?.toggleOceanTurtleMount()}
+              onCraftDivingGear={(gearId, method) => engineRef.current?.craftOrBuyDivingGear(gearId, method)}
+              onEatOceanFood={() => engineRef.current?.eatOceanFood()}
+              getLiveMapSnapshot={(kind) => engineRef.current?.getLiveMapSnapshot(kind) ?? null}
+              voiceListening={voiceListening}
+              voiceSupported={isVoiceCommandSupported()}
+              voiceTranscript={voiceTranscript}
+              voiceLastAction={voiceLastAction}
+              onToggleVoice={handleToggleVoice}
+              multiplayerActive={Boolean(activeRoom && isMultiplayerPlaying)}
+              onHelpTeammate={() => engineRef.current?.helpNearbyTeammate()}
+              onToggleCar={() => engineRef.current?.enterOrExitCar()}
+              onCarControl={(ctrl, held) => engineRef.current?.setCarControl(ctrl, held)}
+              onToggleCarHandbrake={() => engineRef.current?.toggleCarHandbrake()}
+              onToggleCarHeadlights={() => engineRef.current?.toggleCarHeadlights()}
+              onCarHorn={() => engineRef.current?.honkCarHorn()}
+              onTogglePlane={() => engineRef.current?.enterOrExitPlane()}
+              onPlaneControl={(ctrl, held) => engineRef.current?.setPlaneControl(ctrl, held)}
+              onSelectPlaneAmmo={(ammo) => engineRef.current?.selectPlaneAmmo(ammo)}
+              onFirePlaneWeapon={() => engineRef.current?.firePlaneWeapon()}
+              onSetPlaneFireHeld={(held) => engineRef.current?.setPlaneFireHeld(held)}
+              tutorialRunKey={hudTutorialRunKey}
+              suppressTutorial={
+                Boolean(resumeCountdown) ||
+                Boolean(vsIntroData) ||
+                Boolean(activeBattle) ||
+                Boolean(activeLearning) ||
+                Boolean(activeAcademySkill) ||
+                Boolean(activeCaveSeal) ||
+                craftingOpen ||
+                Boolean(dialogueNpcId) ||
+                Boolean(sideTab) ||
+                Boolean(paywallModal) ||
+                desaSchoolOpen ||
+                profileOpen ||
+                resumePromptOpen ||
+                retryConfirmOpen ||
+                leaderboardOpen ||
+                difficultyPromptOpen ||
+                showAssetDownloader ||
+                isPortraitTouch
+              }
+            />
+          )}
 
-      <VsMatchIntroModal
-        open={waveVictoryOpen}
-        variant="victory"
-        squadName={hud.waveMission?.squadName || groupName}
-        isMultiplayer={isMultiplayerPlaying}
-        canStartNewWave={!isMultiplayerPlaying || isHostInRoom}
-        members={currentSquadMembers}
-        wave={hud.waveMission || null}
-        onContinueWorld={() => {
-          if (hud.waveMission?.seed) {
-            setDismissedVictorySeed(hud.waveMission.seed);
-          }
-        }}
-        onNewWave={() => void handleStartNewRandomWave()}
-      />
+        {activeRoom && isMultiplayerPlaying && hud.phase === 'playing' && (
+          <MultiplayerHudOverlay
+            room={activeRoom}
+            members={roomMembers}
+            myUid={user?.uid ?? null}
+            connectedPeers={p2pStats.connectedPeers}
+            messages={chatMessages}
+            teamStats={Object.values(teamStatsMap)}
+            micEnabled={micEnabled}
+            localSpeaking={localSpeaking}
+            muteAllVoice={muteAllVoice}
+            voiceError={voiceChatError}
+            onSendChat={handleSendChat}
+            onToggleMic={() => void handleToggleMabarMic()}
+            onToggleMuteAllVoice={handleToggleMuteAllVoice}
+            onLeaveRoom={() => void handleLeaveMultiplayerRoom(true).catch(() => undefined)}
+          />
+        )}
 
-      <ResumeSessionModal
-        open={resumePromptOpen}
-        playerName={playerName}
-        characterId={characterId}
-        hasSavedGame={hud.hasSavedGame}
-        resumableRoom={resumableRoom}
-        onContinueSolo={handleContinue}
-        onRejoinRoom={handleRejoinRoom}
-        onDismissResumableRoom={handleDismissResumableRoom}
-        onOpenNewModeLobby={handleStartNew}
-        onClose={() => setResumePromptOpen(false)}
-      />
+        {hud.phase === 'story' && !vsIntroData && hud.storyDialog && (
+          <StoryOverlayModal
+            story={hud.storyDialog}
+            characterId={characterId}
+            playerName={playerName}
+            projectedLabels={hud.projectedLabels}
+            muted={muted}
+            onToggleMute={handleToggleMute}
+            onAdvance={() => engineRef.current?.advanceStory()}
+            onSkip={() => engineRef.current?.skipStory()}
+            onDefeatChoice={(returnToZone) => engineRef.current?.resolveDefeatExitChoice(returnToZone)}
+            onHutanSatwaChoice={(continueNow) =>
+              engineRef.current?.resolveHutanSatwaRefugeeChoice(continueNow)
+            }
+          />
+        )}
 
-      <RetryConfirmModal
-        open={retryConfirmOpen}
-        hasSavedGame={hud.hasSavedGame}
-        inActiveRun={hud.phase !== 'title'}
-        onConfirm={handleConfirmRetryAndStartNew}
-        onCancel={() => setRetryConfirmOpen(false)}
-      />
+        {activeLearning && (
+          <LearningModeModal
+            session={activeLearning}
+            difficulty={hud.settings.difficulty}
+            qtimerEnabled={hud.settings.qtimer}
+            wordProgress={hud.wordProgress}
+            onRecordWord={(vocabId, ok, noLevel) =>
+              engineRef.current?.recordWordAttempt(vocabId, ok, noLevel)
+            }
+            onComplete={(ctx, pct, xpEarned, cekPassed) => {
+              setActiveLearning(null);
+              engineRef.current?.completeLearningSession(ctx, pct, xpEarned, cekPassed);
+            }}
+            onClose={() => {
+              setActiveLearning(null);
+              engineRef.current?.setPhase(hud.phase === 'title' ? 'title' : 'playing');
+            }}
+          />
+        )}
 
-      <PlayLobbyModal
-        open={difficultyPromptOpen}
-        user={user}
-        initialDifficulty={pendingDifficulty}
-        characterId={characterId}
-        playerName={playerName}
-        groupName={groupName}
-        hasSavedGame={hud.hasSavedGame}
-        resumableRoom={resumableRoom}
-        activeRoom={activeRoom}
-        roomMembers={roomMembers}
-        mySpawnIndex={mySpawnIndex}
-        onPreviewCharacter={handlePreviewCharacter}
-        onChangeGroupName={setGroupName}
-        onUpdateRoomGroupName={handleUpdateRoomGroupName}
-        onSignIn={handleSignIn}
-        onContinueSolo={handleContinue}
-        onConfirmSolo={handleConfirmSolo}
-        onRejoinRoom={handleRejoinRoom}
-        onDismissResumableRoom={handleDismissResumableRoom}
-        onCreateGroupRoom={handleCreateGroupRoom}
-        onJoinGroupRoom={handleJoinGroupRoom}
-        onJoinPublicRoom={handleJoinPublicRoom}
-        onStartMultiplayerMatch={handleStartMultiplayerMatch}
-        onEnterPlayingRoom={() => {
-          if (activeRoom) {
-            enterMultiplayerMatch(
-              mergeRoomWithCachedMeta(activeRoom),
-              mySpawnIndex,
-              true,
-            );
-          }
-        }}
-        onLeaveRoom={() => handleLeaveMultiplayerRoom(false)}
-        onCancel={() => {
-          setRestoredLobbyDraft(null);
-          setDifficultyPromptOpen(false);
-        }}
-        restoredLobbyDraft={restoredLobbyDraft}
-        onLobbyDraftChange={setLobbyDraft}
-      />
+        {activeAcademySkill && (
+          <IeltsAcademyModal
+            skill={activeAcademySkill}
+            onCompleteSkill={(skill, pct) => engineRef.current?.recordIeltsScore(skill, pct)}
+            onClose={() => {
+              setActiveAcademySkill(null);
+              engineRef.current?.setPhase('playing');
+            }}
+          />
+        )}
 
-      <ProfileModal
-        open={profileOpen}
-        user={user}
-        userProfile={userProfile}
-        bestLocalScore={bestLocalScore}
-        playerName={playerName}
-        characterId={characterId}
-        onSaveProfileName={handleSaveProfileName}
-        onSelectCharacter={(nextId) => handlePreviewCharacter(nextId, playerName)}
-        onSignOut={handleSignOut}
-        onClose={() => setProfileOpen(false)}
-      />
+        {activeCaveSeal && (
+          <CaveSealModal
+            seal={activeCaveSeal}
+            wordProgress={hud.wordProgress}
+            onResolve={(blockId, correct, vocabId) => {
+              setActiveCaveSeal(null);
+              engineRef.current?.resolveWordSeal(blockId, correct, vocabId);
+            }}
+            onClose={() => {
+              setActiveCaveSeal(null);
+              engineRef.current?.setPhase('playing');
+            }}
+          />
+        )}
 
-      <ResumeCountdownOverlay
-        active={Boolean(resumeCountdown)}
-        subtitle={resumeCountdown?.label}
-        playerName={playerName}
-        onComplete={handleResumeCountdownComplete}
-      />
+        {craftingOpen && (
+          <CaveCraftingModal
+            open={craftingOpen}
+            hud={hud}
+            onCraft={(recipe) => engineRef.current?.craftCaveItem(recipe)}
+            onClose={() => {
+              setCraftingOpen(false);
+              engineRef.current?.setPhase('playing');
+            }}
+          />
+        )}
 
-      <LeaderboardModal
-        open={leaderboardOpen}
-        onClose={() => setLeaderboardOpen(false)}
-        entries={leaderboardEntries}
-        loading={leaderboardLoading}
-        user={user}
-        userProfile={userProfile}
-        currentRunScore={hud.score}
-        onSignIn={handleSignIn}
-        onManualSync={handleManualSync}
-        syncing={syncing}
-        syncStatus={syncStatus}
-      />
+        {desaSchoolOpen && (
+          <DesaSchoolModal
+            open={desaSchoolOpen}
+            playerName={playerName}
+            wordProgress={hud.wordProgress}
+            onRecordWord={(vocabId, correct, noLevel, deferSync) =>
+              engineRef.current?.recordWordAttempt(vocabId, correct, noLevel, deferSync)
+            }
+            onClose={() => {
+              soundEngine.stopSpeech();
+              setDesaSchoolOpen(false);
+              engineRef.current?.setPhase('playing');
+            }}
+          />
+        )}
+
+        {paywallModal && (
+          <IslandPaywallModal
+            open={Boolean(paywallModal)}
+            reason={paywallModal.reason}
+            targetZoneId={paywallModal.targetZoneId}
+            playerName={playerName}
+            onDecline={() => {
+              const reason = paywallModal?.reason;
+              setPaywallModal(null);
+              if (reason === 'post_refugee') {
+                engineRef.current?.startVillagerSchoolInviteScene();
+              } else {
+                engineRef.current?.dismissLockedBorderPrompt();
+              }
+            }}
+            onUnlocked={(proof) => {
+              setPaywallModal(null);
+              engineRef.current?.unlockOtherIslands(proof);
+            }}
+            onClose={() => {
+              setPaywallModal(null);
+              engineRef.current?.dismissLockedBorderPrompt();
+            }}
+          />
+        )}
+
+        {activeBattle && (
+          <BattleQuizModal
+            battle={activeBattle}
+            characterId={characterId}
+            playerName={playerName}
+            playerHp={hud.hp}
+            playerMaxHp={hud.maxHp}
+            activeWeapon={hud.activeWeapon}
+            hasWeapon={hud.ownedWeapons.length > 0}
+            difficulty={hud.settings.difficulty}
+            ownedRelics={hud.ownedRelics}
+            wordProgress={hud.wordProgress}
+            onUseHealHeart={() => engineRef.current?.healOneHeart()}
+            onAnswerResult={(correct, vocabId, opts) =>
+              engineRef.current?.applyBattleAnswer(correct, vocabId, opts)
+            }
+            onBattleEnd={(outcome, battle) => {
+              setActiveBattle(null);
+              engineRef.current?.finishBattle(outcome, battle);
+            }}
+          />
+        )}
+
+        {dialogueNpcId && (
+          <NpcDialogueModal
+            npcId={dialogueNpcId}
+            characterId={characterId}
+            playerName={playerName}
+            quests={hud.quests}
+            wordProgress={hud.wordProgress}
+            liberatedZones={hud.liberatedZones}
+            captiveRescuedZones={hud.captiveRescuedZones ?? []}
+            ribbons={hud.ribbons}
+            activeZoneId={hud.activeZoneId}
+            activeZoneIslandRemaining={hud.areaMonsterStats.zoneIslandRemaining}
+            areaDoorsCleared={hud.areaDoorsCleared}
+            isNightTime={hud.worldTime.phase === 'malam'}
+            nightPermittedZones={hud.nightPermittedZones}
+            onClose={() => {
+              setDialogueNpcId(null);
+              engineRef.current?.setPhase('playing');
+            }}
+            onAcceptOrClaimQuest={(npcId) => engineRef.current?.acceptQuest(npcId)}
+            onLearnVocab={(ids) => engineRef.current?.learnVocabFromNpc(ids)}
+            onEnterDungeon={(zoneId, isMixedChallenge) => {
+              setDialogueNpcId(null);
+              engineRef.current?.enterZoneDungeon(zoneId, isMixedChallenge);
+            }}
+          />
+        )}
+
+        {sideTab && (
+          <RpgSideModals
+            tab={sideTab}
+            hud={hud}
+            playerName={playerName}
+            getLiveMapSnapshot={(kind) => engineRef.current?.getLiveMapSnapshot(kind) ?? null}
+            onClose={() => setSideTab(null)}
+            onOpenGuide={() => setSideTab('guide')}
+            onEquipWeapon={(id) => engineRef.current?.equipWeapon(id)}
+            onStartAmmoQuiz={() => engineRef.current?.startAmmoQuiz()}
+            onStartQuickLearn={(mode, catId, zoneId) =>
+              engineRef.current?.startQuickLearning(mode, catId, zoneId)
+            }
+            onTeleportZone={(zoneId) => engineRef.current?.teleportToZone(zoneId)}
+            onEnterDungeon={(zoneId) => engineRef.current?.enterZoneDungeon(zoneId, false)}
+            onEnterIelts={() => engineRef.current?.startIeltsTrial()}
+            onExitDungeon={() => engineRef.current?.exitDungeon()}
+            onWalkToSwimSuit={() => engineRef.current?.walkToSwimSuit()}
+            onDiveOcean={() => engineRef.current?.toggleDiveOcean()}
+            onUpdateSettings={(partial) => engineRef.current?.updateSettings(partial)}
+            onOpenOfflineSync={() => void runServerAndCacheCheck(true)}
+            onOpenProfile={() => setProfileOpen(true)}
+            user={user}
+            onSignOut={handleSignOut}
+          />
+        )}
+
+        {(hud.phase === 'paused' || hud.phase === 'gameover') &&
+          !vsIntroData &&
+          !resumeCountdown &&
+          !paywallModal &&
+          !desaSchoolOpen && (
+            <GameOverModal
+              hud={hud}
+              playerName={playerName}
+              onResume={() => engineRef.current?.setPhase('playing')}
+              onRestart={handleRequestRetry}
+              onQuitToTitle={() => {
+                clearActiveSessionStage();
+                quickLearnStandaloneRef.current = false;
+                if (activeRoom) {
+                  void handleLeaveMultiplayerRoom(true).catch(() => undefined);
+                } else {
+                  window.location.reload();
+                }
+              }}
+              onOpenLeaderboard={() => setLeaderboardOpen(true)}
+              cloudSyncNote={cloudSyncNote}
+            />
+          )}
+
+        {vsIntroData && (
+          <VsMatchIntroModal
+            open={Boolean(vsIntroData)}
+            variant="intro"
+            squadName={vsIntroData.squadName || ''}
+            isMultiplayer={Boolean(vsIntroData.isMultiplayer)}
+            members={vsIntroData.members || []}
+            wave={vsIntroData.wave || null}
+            onEnterBattle={() => {
+              const wasMp = vsIntroData?.isMultiplayer;
+              setVsIntroData(null);
+              if (wasMp) {
+                engineRef.current?.setPhase('playing');
+              }
+            }}
+          />
+        )}
+
+        {waveVictoryOpen && (
+          <VsMatchIntroModal
+            open={waveVictoryOpen}
+            variant="victory"
+            squadName={hud.waveMission?.squadName || groupName}
+            isMultiplayer={isMultiplayerPlaying}
+            canStartNewWave={!isMultiplayerPlaying || isHostInRoom}
+            members={currentSquadMembers}
+            wave={hud.waveMission || null}
+            onContinueWorld={() => {
+              if (hud.waveMission?.seed) {
+                setDismissedVictorySeed(hud.waveMission.seed);
+              }
+            }}
+            onNewWave={() => void handleStartNewRandomWave()}
+          />
+        )}
+
+        {resumePromptOpen && (
+          <ResumeSessionModal
+            open={resumePromptOpen}
+            playerName={playerName}
+            characterId={characterId}
+            hasSavedGame={hud.hasSavedGame}
+            resumableRoom={resumableRoom}
+            onContinueSolo={handleContinue}
+            onRejoinRoom={handleRejoinRoom}
+            onDismissResumableRoom={handleDismissResumableRoom}
+            onOpenNewModeLobby={handleStartNew}
+            onClose={() => setResumePromptOpen(false)}
+          />
+        )}
+
+        {retryConfirmOpen && (
+          <RetryConfirmModal
+            open={retryConfirmOpen}
+            hasSavedGame={hud.hasSavedGame}
+            inActiveRun={hud.phase !== 'title'}
+            onConfirm={handleConfirmRetryAndStartNew}
+            onCancel={() => setRetryConfirmOpen(false)}
+          />
+        )}
+
+        {difficultyPromptOpen && (
+          <PlayLobbyModal
+            open={difficultyPromptOpen}
+            user={user}
+            initialDifficulty={pendingDifficulty}
+            characterId={characterId}
+            playerName={playerName}
+            groupName={groupName}
+            hasSavedGame={hud.hasSavedGame}
+            resumableRoom={resumableRoom}
+            activeRoom={activeRoom}
+            roomMembers={roomMembers}
+            mySpawnIndex={mySpawnIndex}
+            onPreviewCharacter={handlePreviewCharacter}
+            onChangeGroupName={setGroupName}
+            onUpdateRoomGroupName={handleUpdateRoomGroupName}
+            onSignIn={handleSignIn}
+            onContinueSolo={handleContinue}
+            onConfirmSolo={handleConfirmSolo}
+            onRejoinRoom={handleRejoinRoom}
+            onDismissResumableRoom={handleDismissResumableRoom}
+            onCreateGroupRoom={handleCreateGroupRoom}
+            onJoinGroupRoom={handleJoinGroupRoom}
+            onJoinPublicRoom={handleJoinPublicRoom}
+            onStartMultiplayerMatch={handleStartMultiplayerMatch}
+            onEnterPlayingRoom={() => {
+              if (activeRoom) {
+                enterMultiplayerMatch(
+                  mergeRoomWithCachedMeta(activeRoom),
+                  mySpawnIndex,
+                  true,
+                );
+              }
+            }}
+            onLeaveRoom={() => handleLeaveMultiplayerRoom(false)}
+            onCancel={() => {
+              setRestoredLobbyDraft(null);
+              setDifficultyPromptOpen(false);
+            }}
+            restoredLobbyDraft={restoredLobbyDraft}
+            onLobbyDraftChange={setLobbyDraft}
+          />
+        )}
+
+        {profileOpen && (
+          <ProfileModal
+            open={profileOpen}
+            user={user}
+            userProfile={userProfile}
+            bestLocalScore={bestLocalScore}
+            playerName={playerName}
+            characterId={characterId}
+            onSaveProfileName={handleSaveProfileName}
+            onSelectCharacter={(nextId) => handlePreviewCharacter(nextId, playerName)}
+            onSignOut={handleSignOut}
+            onClose={() => setProfileOpen(false)}
+          />
+        )}
+
+        {resumeCountdown && (
+          <ResumeCountdownOverlay
+            active={Boolean(resumeCountdown)}
+            subtitle={resumeCountdown.label}
+            playerName={playerName}
+            onComplete={handleResumeCountdownComplete}
+          />
+        )}
+
+        {leaderboardOpen && (
+          <LeaderboardModal
+            open={leaderboardOpen}
+            onClose={() => setLeaderboardOpen(false)}
+            entries={leaderboardEntries}
+            loading={leaderboardLoading}
+            user={user}
+            userProfile={userProfile}
+            currentRunScore={hud.score}
+            onSignIn={handleSignIn}
+            onManualSync={handleManualSync}
+            syncing={syncing}
+            syncStatus={syncStatus}
+          />
+        )}
+      </Suspense>
 
       {isPortraitTouch && (
         <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0f172a]/96 p-6 text-center text-white">

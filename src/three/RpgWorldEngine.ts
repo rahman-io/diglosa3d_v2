@@ -55,6 +55,7 @@ import {
   saveVerifiedIslandEntitlement,
   verifySavePayloadIntegrity,
 } from '../utils/saveIntegrity';
+import { readSavedGameSummary, SavedGameSummary } from '../utils/saveSummary';
 import {
   getCharacterPreset,
   getMultiplayerGroupSpawnPoint,
@@ -636,77 +637,8 @@ interface SavedStatePayload {
   integrityMac?: string;
 }
 
-export interface SavedGameSummary {
-  level: number;
-  score: number;
-  diamonds: number;
-  crowns: number;
-  wordsMastered: number;
-  monstersDefeated: number;
-  difficulty: DifficultyMode;
-  worldMode: WorldLocationMode;
-  zoneName: string;
-  characterId?: CharacterPresetId;
-}
-
-export function readSavedGameSummary(currentAccountUid?: string | null): SavedGameSummary | null {
-  try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return null;
-    const data = JSON.parse(raw) as Partial<SavedStatePayload>;
-    if (!data || typeof data !== 'object') return null;
-    const integrity = verifySavePayloadIntegrity(data, currentAccountUid);
-    const xp = typeof data.xp === 'number' && Number.isFinite(data.xp) ? Math.max(0, data.xp) : 0;
-    const levelInfo = getLevelInfo(xp);
-    const wordProgress = data.wordProgress || {};
-    let wordsMastered = 0;
-    for (const wp of Object.values(wordProgress)) {
-      if (wp && typeof wp.b === 'number' && wp.b >= 3) wordsMastered++;
-    }
-    const rawWorldMode: WorldLocationMode = data.lastWorldMode || 'overworld';
-    const rawZoneId = data.lastDungeonZoneId;
-    const worldMode: WorldLocationMode =
-      !integrity.verifiedUnlock &&
-      (rawWorldMode === 'ocean' ||
-        rawWorldMode === 'academy' ||
-        (rawWorldMode === 'dungeon' && rawZoneId !== 'desa_sapaan'))
-        ? 'overworld'
-        : rawWorldMode;
-    const zoneId = worldMode === 'dungeon' ? rawZoneId : undefined;
-    const zoneName =
-      worldMode === 'dungeon' && zoneId && ZONE_INFO[zoneId]
-        ? `Gua ${ZONE_INFO[zoneId].name}`
-        : worldMode === 'ocean'
-          ? 'Dunia Bawah Laut'
-          : worldMode === 'academy'
-            ? 'Istana IELTS'
-            : 'Nusantara Kata';
-    const rawRibbons = Array.isArray(data.ribbons) ? data.ribbons : [];
-    const crowns = integrity.verifiedUnlock
-      ? rawRibbons.length
-      : rawRibbons.filter((z) => z === 'desa_sapaan').length;
-    return {
-      level: levelInfo.level,
-      score: typeof data.score === 'number' && Number.isFinite(data.score) ? Math.max(0, data.score) : 0,
-      diamonds:
-        typeof data.diamonds === 'number' && Number.isFinite(data.diamonds)
-          ? Math.max(0, data.diamonds)
-          : 0,
-      crowns,
-      wordsMastered,
-      monstersDefeated:
-        typeof data.monstersDefeated === 'number' && Number.isFinite(data.monstersDefeated)
-          ? Math.max(0, data.monstersDefeated)
-          : 0,
-      difficulty: data.settings?.difficulty || 'petualang',
-      worldMode,
-      zoneName,
-      characterId: data.characterId,
-    };
-  } catch {
-    return null;
-  }
-}
+export { readSavedGameSummary };
+export type { SavedGameSummary };
 
 const MAX_COLLECTIBLES = 56;
 const MAX_PARTICLES = 110;
@@ -1065,6 +997,10 @@ export class RpgWorldEngine {
   private lastFullMapKey = '';
   private lastMiniHeroX = 9999;
   private lastMiniHeroZ = 9999;
+  private mapReadbackInFlightMinimap = false;
+  private mapReadbackInFlightFull = false;
+  private mapHasCapturedMinimap = false;
+  private mapHasCapturedFull = false;
   private lastMinimapBounds: LiveMapBounds = {
     worldMode: 'overworld',
     centerX: OVERWORLD_ANCHORS.desaSpawn.x,
@@ -1081,11 +1017,13 @@ export class RpgWorldEngine {
   };
 
   private frameId = 0;
+  private frameTimerId = 0;
   private lastTimeMs = 0;
   private lastFrameRenderMs = 0;
   private emaFrameWorkMs = 4;
   private activeDprScale = 1.0;
   private appliedDpr = 1.0;
+  private lastDprChangeMs = 0;
   private slowFrameStreak = 0;
   private fastFrameStreak = 0;
   private lastInputActivityMs = 0;
@@ -1100,6 +1038,14 @@ export class RpgWorldEngine {
   private hasActiveParticles = false;
   private forceRenderNextFrame = true;
   private backgroundIdle = false;
+  private renderPaused = false;
+  private lastAtmoTick = -1;
+  private lastAtmoHeroX = 9999;
+  private lastAtmoHeroZ = 9999;
+  private lastAtmoCamY = 9999;
+  private lastAtmoPhase = '';
+  private lastAtmoZoneStr = '';
+  private questsByNpcId = new Map<string, RpgQuestState>();
   private elapsed = 0;
   private disposed = false;
   private lastHudHeroX = 9999;
@@ -1242,6 +1188,7 @@ export class RpgWorldEngine {
     z: number;
     mesh: THREE.Group;
     light: THREE.PointLight | null;
+    flame: THREE.Object3D | null;
   }> = [];
   private caveTorchesLeft = 16;
   private caveShieldBlocksLeft = 4;
@@ -2017,6 +1964,18 @@ export class RpgWorldEngine {
     legacyMastery: {},
     wordProgressCopy: {},
   };
+  private lastHudOwnedWeaponsKey = '';
+  private cachedHudOwnedWeapons: WeaponId[] = [];
+  private lastHudRelicsKey = '';
+  private cachedHudRelics: RelicId[] = [];
+  private lastHudRibbonsKey = '';
+  private cachedHudRibbons: ZoneId[] = [];
+  private lastHudLiberatedKey = '';
+  private cachedHudLiberated: ZoneId[] = [];
+  private lastHudCaptiveKey = '';
+  private cachedHudCaptive: ZoneId[] = [];
+  private lastHudNightPermittedKey = '';
+  private cachedHudNightPermitted: ZoneId[] = [];
 
   constructor(container: HTMLElement, callbacks: RpgEngineCallbacks) {
     this.container = container;
@@ -2433,6 +2392,7 @@ export class RpgWorldEngine {
         : baseDpr;
     if (!forceResize && Math.abs(scaled - this.appliedDpr) < 0.03) return;
     this.appliedDpr = scaled;
+    this.lastDprChangeMs = performance.now();
     this.renderer.setPixelRatio(scaled);
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
@@ -4841,6 +4801,10 @@ export class RpgWorldEngine {
       accepted: true,
       claimed: this.liberatedZones.has(npc.zoneId as ZoneId),
     }));
+    this.questsByNpcId.clear();
+    for (let i = 0; i < this.quests.length; i++) {
+      this.questsByNpcId.set(this.quests[i].npcId, this.quests[i]);
+    }
   }
 
   private spawnCollectibles(): void {
@@ -12033,6 +11997,32 @@ export class RpgWorldEngine {
     if (this.worldMode !== 'overworld') return;
 
     const t = ((this.worldTimeTick % TICKS_PER_DAY) + TICKS_PER_DAY) % TICKS_PER_DAY;
+    const inPrologue = this.phase === 'story' && this.storyDialog?.kind === 'prologue';
+    const inSubmergeZone = this.camera.position.y < 0.12;
+    const zoneStr = `${this.liberatedZones.size}:${this.islandLiberationCutscene?.zoneId ?? ''}:${this.preferLiteShader ? 1 : 0}`;
+    if (!advanceClock) {
+      this.lastAtmoTick = -1;
+    } else if (
+      this.lastAtmoTick >= 0 &&
+      !inPrologue &&
+      !this.islandLiberationCutscene &&
+      !inSubmergeZone &&
+      this.lastAtmoPhase === this.phase &&
+      this.lastAtmoZoneStr === zoneStr &&
+      Math.abs(t - this.lastAtmoTick) < 2.0 &&
+      Math.abs(this.heroPos.x - this.lastAtmoHeroX) < 1.2 &&
+      Math.abs(this.heroPos.z - this.lastAtmoHeroZ) < 1.2 &&
+      (this.camera.position.y < 0.5) === (this.lastAtmoCamY < 0.5)
+    ) {
+      return;
+    }
+    this.lastAtmoTick = t;
+    this.lastAtmoHeroX = this.heroPos.x;
+    this.lastAtmoHeroZ = this.heroPos.z;
+    this.lastAtmoCamY = this.camera.position.y;
+    this.lastAtmoPhase = this.phase;
+    this.lastAtmoZoneStr = zoneStr;
+
     // Minecraft solar cycle: 0=terbit lewat, 6000=tengah hari, 12000=terbenam, 18000=tengah malam, 23000=fajar
     const theta = (t / TICKS_PER_DAY) * Math.PI * 2;
     const sunY = Math.sin(theta);
@@ -12629,7 +12619,8 @@ export class RpgWorldEngine {
         light.position.set(tc.x, torchY + 1.5, tc.z);
         rig.group.add(light);
       }
-      this.caveTorches.push({ x: tc.x, z: tc.z, mesh: torchMesh, light });
+      const flame = torchMesh.children.find((c) => c.userData.isFlame) ?? null;
+      this.caveTorches.push({ x: tc.x, z: tc.z, mesh: torchMesh, light, flame });
     }
 
     this.dungeonClickables.push(
@@ -14225,26 +14216,47 @@ export class RpgWorldEngine {
       this.saveProgress();
     }
     if (!this.disposed) {
-      cancelAnimationFrame(this.frameId);
-      clearTimeout(this.frameId);
+      this.cancelScheduledTick();
       this.scheduleNextTick();
     }
     this.pushHud(true);
+  }
+
+  private cancelScheduledTick(): void {
+    cancelAnimationFrame(this.frameId);
+    clearTimeout(this.frameId);
+    clearTimeout(this.frameTimerId);
+    this.frameId = 0;
+    this.frameTimerId = 0;
   }
 
   public setBackgroundIdle(idle: boolean): void {
     if (this.backgroundIdle === idle) return;
     this.backgroundIdle = idle;
     if (this.disposed) return;
-    if (!idle) {
+    if (!idle && !this.renderPaused) {
       this.lastTimeMs = performance.now();
       this.lastFrameRenderMs = 0;
       this.forceRenderNextFrame = true;
-      cancelAnimationFrame(this.frameId);
-      clearTimeout(this.frameId);
+      this.cancelScheduledTick();
       this.scheduleNextTick();
     } else {
       this.forceRenderNextFrame = true;
+    }
+  }
+
+  public setRenderPaused(paused: boolean): void {
+    if (this.renderPaused === paused) return;
+    this.renderPaused = paused;
+    if (this.disposed) return;
+    if (!paused && !this.backgroundIdle) {
+      this.lastTimeMs = performance.now();
+      this.lastFrameRenderMs = 0;
+      this.forceRenderNextFrame = true;
+      this.cancelScheduledTick();
+      this.scheduleNextTick();
+    } else if (paused) {
+      this.cancelScheduledTick();
     }
   }
 
@@ -20151,7 +20163,8 @@ export class RpgWorldEngine {
       this.dungeonRig.group.add(light);
     }
 
-    this.caveTorches.push({ x: tx, z: tz, mesh: torchMesh, light });
+    const flame = torchMesh.children.find((c) => c.userData.isFlame) ?? null;
+    this.caveTorches.push({ x: tx, z: tz, mesh: torchMesh, light, flame });
     if (this.dungeonState) {
       this.getOrCreateZoneCaveDetail(this.dungeonState.zoneId).placedTorches.push({
         x: tx,
@@ -21395,8 +21408,7 @@ export class RpgWorldEngine {
       this.lastTimeMs = performance.now();
       this.lastFrameRenderMs = 0;
       this.forceRenderNextFrame = true;
-      cancelAnimationFrame(this.frameId);
-      clearTimeout(this.frameId);
+      this.cancelScheduledTick();
       this.scheduleNextTick();
     }
   };
@@ -21409,8 +21421,7 @@ export class RpgWorldEngine {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     this.forceRenderNextFrame = true;
-    cancelAnimationFrame(this.frameId);
-    clearTimeout(this.frameId);
+    this.cancelScheduledTick();
     this.scheduleNextTick();
   };
 
@@ -22209,6 +22220,7 @@ export class RpgWorldEngine {
     if (this.disposed || document.hidden) return;
     const isIdle =
       this.backgroundIdle ||
+      this.renderPaused ||
       this.phase === 'paused' ||
       this.phase === 'gameover' ||
       this.phase === 'battle' ||
@@ -22221,7 +22233,19 @@ export class RpgWorldEngine {
     if (this.isSoftwareGl) {
       this.afterDraw(this.tick);
     } else {
-      this.frameId = requestAnimationFrame(this.tick);
+      const targetFrameMs = this.forceRenderNextFrame
+        ? 16
+        : this.getTargetFrameIntervalMs(performance.now());
+      if (targetFrameMs >= 28) {
+        this.frameTimerId = window.setTimeout(() => {
+          this.frameTimerId = 0;
+          if (!this.disposed && !document.hidden) {
+            this.frameId = requestAnimationFrame(this.tick);
+          }
+        }, Math.max(4, targetFrameMs - 6));
+      } else {
+        this.frameId = requestAnimationFrame(this.tick);
+      }
     }
   }
 
@@ -22233,13 +22257,13 @@ export class RpgWorldEngine {
       if (this.disposed) return;
       const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
       if (state === gl.UNSIGNALED) {
-        this.frameId = window.setTimeout(poll, 5);
+        this.frameTimerId = window.setTimeout(poll, 5);
       } else {
         if (sync) gl.deleteSync(sync);
-        this.frameId = window.setTimeout(cb, 80);
+        this.frameTimerId = window.setTimeout(cb, 80);
       }
     };
-    this.frameId = window.setTimeout(poll, 5);
+    this.frameTimerId = window.setTimeout(poll, 5);
   }
 
   private tick = (): void => {
@@ -22260,6 +22284,7 @@ export class RpgWorldEngine {
 
     const isModalIdlePhase =
       this.backgroundIdle ||
+      this.renderPaused ||
       this.phase === 'paused' ||
       this.phase === 'gameover' ||
       this.phase === 'battle' ||
@@ -22376,14 +22401,19 @@ export class RpgWorldEngine {
     this.emaFrameWorkMs = this.emaFrameWorkMs * 0.9 + workMs * 0.1;
 
     // Adaptive resolution scaling on mobile Full & Lite modes: step down gracefully under sustained GPU load
-    if (this.isMobileDevice && this.phase === 'playing' && this.settings.fxLevel !== 'off') {
+    if (
+      this.isMobileDevice &&
+      this.phase === 'playing' &&
+      this.settings.fxLevel !== 'off' &&
+      now - this.lastDprChangeMs > 4500
+    ) {
       const minDprScale = this.isUltraLowEndMobile
         ? 0.72
         : this.worldMode === 'ocean'
         ? 0.72
         : 0.85;
       const slowBudgetMs = this.isLowEndMobile ? 11.5 : 13.5;
-      if (workMs > slowBudgetMs) {
+      if (workMs > slowBudgetMs && workMs < 85) {
         this.slowFrameStreak += 1;
         this.fastFrameStreak = 0;
         if (this.slowFrameStreak >= 40 && this.activeDprScale > minDprScale) {
@@ -29682,15 +29712,15 @@ export class RpgWorldEngine {
             if (blk.crackMesh) blk.crackMesh.scale.setScalar(s);
           }
         }
-        this.caveTorches.forEach((t, idx) => {
-          const flame = t.mesh.children.find((c) => c.userData.isFlame);
-          if (flame) {
-            flame.scale.y = 0.92 + Math.sin(this.elapsed * 13 + idx * 1.7) * 0.2;
+        for (let idx = 0; idx < this.caveTorches.length; idx++) {
+          const t = this.caveTorches[idx];
+          if (t.flame) {
+            t.flame.scale.y = 0.92 + Math.sin(this.elapsed * 13 + idx * 1.7) * 0.2;
           }
           if (t.light) {
             t.light.intensity = 4.2 + Math.sin(this.elapsed * 11 + idx * 2.1) * 0.45;
           }
-        });
+        }
         this.updateDungeonHazards(dt);
         if (this.dungeonBossSpawnCloud) {
           const sc = this.dungeonBossSpawnCloud;
@@ -31415,7 +31445,9 @@ export class RpgWorldEngine {
       npc.mesh.visible = true;
       npc.aura.group.visible = !inPrologue && !inAmbushCutscene;
 
-      const q = this.quests.find((item) => item.npcId === npc.dayNpcId);
+      const q =
+        this.questsByNpcId.get(npc.dayNpcId) ??
+        this.quests.find((item) => item.npcId === npc.dayNpcId);
       const showAlert = !inPrologue && !inAmbushCutscene && !q?.claimed;
       const distHero = Math.hypot(this.heroPos.x - npc.x, this.heroPos.z - npc.z);
 
@@ -39578,7 +39610,16 @@ export class RpgWorldEngine {
       ? 650
       : 350;
 
-    if (key === lastKey) {
+    const inFlight = isMini ? this.mapReadbackInFlightMinimap : this.mapReadbackInFlightFull;
+    const hasCaptured = isMini ? this.mapHasCapturedMinimap : this.mapHasCapturedFull;
+    if (inFlight) {
+      return {
+        canvas,
+        bounds: isMini ? this.lastMinimapBounds : this.lastFullMapBounds,
+      };
+    }
+
+    if (key === lastKey && hasCaptured) {
       if (
         (this.phase !== 'playing' && now - lastMs < 4000) ||
         now - lastMs < minInterval
@@ -39676,13 +39717,42 @@ export class RpgWorldEngine {
       this.scene.environmentIntensity = Math.max(prevEnv, 0.65);
     }
 
+    const writeMapCanvasFromPixels = () => {
+      const dst = imgData.data;
+      const rowBytes = w * 4;
+      for (let y = 0; y < h; y++) {
+        const srcRowStart = (h - 1 - y) * rowBytes;
+        const dstRowStart = y * rowBytes;
+        for (let i = 0; i < rowBytes; i += 4) {
+          dst[dstRowStart + i] = LINEAR_TO_SRGB_LUT[pixels[srcRowStart + i]];
+          dst[dstRowStart + i + 1] = LINEAR_TO_SRGB_LUT[pixels[srcRowStart + i + 1]];
+          dst[dstRowStart + i + 2] = LINEAR_TO_SRGB_LUT[pixels[srcRowStart + i + 2]];
+          dst[dstRowStart + i + 3] = 255;
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+      if (isMini) {
+        this.mapHasCapturedMinimap = true;
+      } else {
+        this.mapHasCapturedFull = true;
+      }
+    };
+
     const prevRt = this.renderer.getRenderTarget();
+    let asyncReadPromise: Promise<unknown> | null = null;
     try {
       this.renderer.shadowMap.autoUpdate = false;
       this.renderer.setRenderTarget(rt);
       this.renderer.clear();
       this.renderer.render(this.scene, this.mapCamera);
-      this.renderer.readRenderTargetPixels(rt, 0, 0, w, h, pixels);
+      if (typeof this.renderer.readRenderTargetPixelsAsync === 'function' && !this.isSoftwareGl) {
+        if (isMini) this.mapReadbackInFlightMinimap = true;
+        else this.mapReadbackInFlightFull = true;
+        asyncReadPromise = this.renderer.readRenderTargetPixelsAsync(rt, 0, 0, w, h, pixels);
+      } else {
+        this.renderer.readRenderTargetPixels(rt, 0, 0, w, h, pixels);
+        writeMapCanvasFromPixels();
+      }
     } finally {
       this.renderer.setRenderTarget(prevRt);
       this.renderer.shadowMap.autoUpdate = prevShadowAuto;
@@ -39700,19 +39770,26 @@ export class RpgWorldEngine {
       }
     }
 
-    const dst = imgData.data;
-    const rowBytes = w * 4;
-    for (let y = 0; y < h; y++) {
-      const srcRowStart = (h - 1 - y) * rowBytes;
-      const dstRowStart = y * rowBytes;
-      for (let i = 0; i < rowBytes; i += 4) {
-        dst[dstRowStart + i] = LINEAR_TO_SRGB_LUT[pixels[srcRowStart + i]];
-        dst[dstRowStart + i + 1] = LINEAR_TO_SRGB_LUT[pixels[srcRowStart + i + 1]];
-        dst[dstRowStart + i + 2] = LINEAR_TO_SRGB_LUT[pixels[srcRowStart + i + 2]];
-        dst[dstRowStart + i + 3] = 255;
-      }
+    if (asyncReadPromise) {
+      asyncReadPromise
+        .then(() => {
+          if (this.disposed) return;
+          const wasFirstCapture = isMini
+            ? !this.mapHasCapturedMinimap
+            : !this.mapHasCapturedFull;
+          writeMapCanvasFromPixels();
+          if (wasFirstCapture && isMini) {
+            this.lastHudPushMs = 0;
+          }
+        })
+        .catch(() => {
+          // Ignore transient readback aborts during context disposal/resize
+        })
+        .finally(() => {
+          if (isMini) this.mapReadbackInFlightMinimap = false;
+          else this.mapReadbackInFlightFull = false;
+        });
     }
-    ctx.putImageData(imgData, 0, 0);
 
     return { canvas, bounds };
   }
@@ -39789,6 +39866,37 @@ export class RpgWorldEngine {
     }
     const { seen, mastered, learnedIds, legacyMastery, wordProgressCopy } = this.cachedWordSummary;
 
+    const ownedWeaponsKey = `${this.ownedWeapons.size}:${Array.from(this.ownedWeapons).join(',')}`;
+    if (ownedWeaponsKey !== this.lastHudOwnedWeaponsKey) {
+      this.lastHudOwnedWeaponsKey = ownedWeaponsKey;
+      this.cachedHudOwnedWeapons = Array.from(this.ownedWeapons);
+    }
+    const relicsKey = `${this.ownedRelics.size}:${Array.from(this.ownedRelics).join(',')}`;
+    if (relicsKey !== this.lastHudRelicsKey) {
+      this.lastHudRelicsKey = relicsKey;
+      this.cachedHudRelics = Array.from(this.ownedRelics);
+    }
+    const ribbonsKey = `${this.ribbons.size}:${Array.from(this.ribbons).join(',')}`;
+    if (ribbonsKey !== this.lastHudRibbonsKey) {
+      this.lastHudRibbonsKey = ribbonsKey;
+      this.cachedHudRibbons = Array.from(this.ribbons);
+    }
+    const liberatedKey = `${this.liberatedZones.size}:${Array.from(this.liberatedZones).join(',')}`;
+    if (liberatedKey !== this.lastHudLiberatedKey) {
+      this.lastHudLiberatedKey = liberatedKey;
+      this.cachedHudLiberated = Array.from(this.liberatedZones);
+    }
+    const captiveKey = `${this.captiveRescuedZones.size}:${Array.from(this.captiveRescuedZones).join(',')}`;
+    if (captiveKey !== this.lastHudCaptiveKey) {
+      this.lastHudCaptiveKey = captiveKey;
+      this.cachedHudCaptive = Array.from(this.captiveRescuedZones);
+    }
+    const nightPermittedKey = `${this.nightPermittedZones.size}:${Array.from(this.nightPermittedZones).join(',')}`;
+    if (nightPermittedKey !== this.lastHudNightPermittedKey) {
+      this.lastHudNightPermittedKey = nightPermittedKey;
+      this.cachedHudNightPermitted = Array.from(this.nightPermittedZones);
+    }
+
     this.callbacks.onHudUpdate({
       phase: this.phase,
       worldMode: this.worldMode,
@@ -39806,7 +39914,7 @@ export class RpgWorldEngine {
       dailyCount: this.dailyCount,
       dailyGoal: DAILY_GOAL,
       activeWeapon: this.activeWeapon,
-      ownedWeapons: Array.from(this.ownedWeapons),
+      ownedWeapons: this.cachedHudOwnedWeapons,
       weaponAmmo: { ...this.weaponAmmo },
       starterWeaponPicked: this.starterWeaponPicked,
       starterWeaponGuide: (() => {
@@ -39881,9 +39989,9 @@ export class RpgWorldEngine {
       nearSeaShore: this.isHeroNearSeaShore(),
       diveTransitionStage: this.diveTransition?.active ? this.diveTransition.stage : 'idle',
       radarState: this.buildRadarState(),
-      ownedRelics: Array.from(this.ownedRelics),
+      ownedRelics: this.cachedHudRelics,
       crowns: this.ribbons.size,
-      ribbons: Array.from(this.ribbons),
+      ribbons: this.cachedHudRibbons,
       monstersDefeated: this.monstersDefeated,
       wordsMastered: mastered,
       wordsSeen: seen,
@@ -39913,7 +40021,7 @@ export class RpgWorldEngine {
       nearCaveRibbon: this.nearCaveRibbon,
       nearIslandRibbonZone: null,
       nearIslandRibbonLocked: false,
-      nightPermittedZones: Array.from(this.nightPermittedZones),
+      nightPermittedZones: this.cachedHudNightPermitted,
       nearbyMonsterId: this.nearbyMonsterId,
       nearbyDoorIndex: this.nearbyDoorIndex,
       nearbyDungeonGuardian: this.nearbyDungeonGuardian,
@@ -39959,8 +40067,8 @@ export class RpgWorldEngine {
           }
         : null,
       areaMonsterStats: this.buildAreaMonsterStats(zoneId),
-      liberatedZones: Array.from(this.liberatedZones),
-      captiveRescuedZones: Array.from(this.captiveRescuedZones),
+      liberatedZones: this.cachedHudLiberated,
+      captiveRescuedZones: this.cachedHudCaptive,
       areaDoorsCleared: {
         desa_sapaan: [...(this.areaDoorsCleared.desa_sapaan || [])],
         pasar_rasa: [...(this.areaDoorsCleared.pasar_rasa || [])],
@@ -40129,24 +40237,49 @@ export class RpgWorldEngine {
       ? caveTotal
       : Math.max(0, caveTotal - caveRemaining);
 
+    const unlockedAll = this.otherIslandsUnlocked;
+    let starterLandTotal = 0;
+    let starterSeaTotal = 0;
+    let starterSkyTotal = 0;
+    let remainingAll = 0;
+    let surfaceCombatRemaining = 0;
+    let surfaceQuizRemaining = 0;
+
+    for (let i = 0; i < this.monsters.length; i++) {
+      const m = this.monsters[i];
+      if (unlockedAll || isAllowedStarterWorldPos(m.homeX, m.homeZ)) {
+        starterLandTotal++;
+        if (m.alive) remainingAll++;
+      }
+      if (m.alive && this.isMonsterOnIsland(m, zoneId)) {
+        if (m.combatOnly) surfaceCombatRemaining++;
+        else surfaceQuizRemaining++;
+      }
+    }
+    for (let i = 0; i < this.seaMonsters.length; i++) {
+      const m = this.seaMonsters[i];
+      if (unlockedAll || isAllowedStarterWorldPos(m.homeX, m.homeZ)) {
+        starterSeaTotal++;
+        if (m.alive) remainingAll++;
+      }
+      if (m.alive && this.isMonsterOnIsland(m, zoneId)) {
+        if (m.combatOnly) surfaceCombatRemaining++;
+        else surfaceQuizRemaining++;
+      }
+    }
+    for (let i = 0; i < this.skyMonsters.length; i++) {
+      const m = this.skyMonsters[i];
+      if (unlockedAll || isAllowedStarterFlightPos(m.homeX, m.homeZ)) {
+        starterSkyTotal++;
+        if (m.alive) remainingAll++;
+      }
+    }
+
     const seaSkyCount = this.seaMonsters.length + this.skyMonsters.length;
-    const starterLand = this.otherIslandsUnlocked
-      ? this.monsters
-      : this.monsters.filter((m) => isAllowedStarterWorldPos(m.homeX, m.homeZ));
-    const starterSea = this.otherIslandsUnlocked
-      ? this.seaMonsters
-      : this.seaMonsters.filter((m) => isAllowedStarterWorldPos(m.homeX, m.homeZ));
-    const starterSky = this.otherIslandsUnlocked
-      ? this.skyMonsters
-      : this.skyMonsters.filter((m) => isAllowedStarterFlightPos(m.homeX, m.homeZ));
-    const remainingAll =
-      starterLand.filter((m) => m.alive).length +
-      starterSea.filter((m) => m.alive).length +
-      starterSky.filter((m) => m.alive).length;
-    const expectedTotal = this.otherIslandsUnlocked
+    const expectedTotal = unlockedAll
       ? (this.getCurrentDayPhase() === 'malam' ? 50 : 30) + seaSkyCount
-      : starterLand.length + starterSea.length + starterSky.length;
-    const totalAll = this.otherIslandsUnlocked
+      : starterLandTotal + starterSeaTotal + starterSkyTotal;
+    const totalAll = unlockedAll
       ? Math.max(
           (this.missionWaveCount || this.nightWaveTotal || (this.getCurrentDayPhase() === 'malam' ? 50 : 30)) +
             seaSkyCount,
@@ -40160,12 +40293,6 @@ export class RpgWorldEngine {
     const zoneSurfaceRemaining = zoneIsland.alive;
     const zoneSurfaceTotal = zoneIsland.total;
     const zoneSurfaceDefeated = zoneIsland.defeated;
-    const surfaceCombatRemaining =
-      this.monsters.filter((m) => m.alive && m.combatOnly && this.isMonsterOnIsland(m, zoneId)).length +
-      this.seaMonsters.filter((m) => m.alive && m.combatOnly && this.isMonsterOnIsland(m, zoneId)).length;
-    const surfaceQuizRemaining =
-      this.monsters.filter((m) => m.alive && !m.combatOnly && this.isMonsterOnIsland(m, zoneId)).length +
-      this.seaMonsters.filter((m) => m.alive && !m.combatOnly && this.isMonsterOnIsland(m, zoneId)).length;
 
     const phase = this.getCurrentDayPhase();
     if (phase === 'malam') {
@@ -40751,8 +40878,7 @@ export class RpgWorldEngine {
     soundEngine.setCarEngine(false, 0);
     soundEngine.setPlaneEngine(false, 0);
     soundEngine.setAmbientMode('none');
-    cancelAnimationFrame(this.frameId);
-    clearTimeout(this.frameId);
+    this.cancelScheduledTick();
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
@@ -40770,6 +40896,7 @@ export class RpgWorldEngine {
     dom.removeEventListener('contextmenu', this.onContextMenu);
 
     this.controls.dispose();
+    this.clearSubScenes();
     this.archipelagoRig?.disposables.forEach((d) => d.dispose());
     this.archipelagoUnderwaterRig?.disposables.forEach((d) => d.dispose());
     this.villageRig?.disposables.forEach((d) => d.dispose());
@@ -40796,12 +40923,16 @@ export class RpgWorldEngine {
     }
     this.particleMesh.geometry.dispose();
     (this.particleMesh.material as THREE.Material).dispose();
+    this.scene.environment?.dispose();
+    this.scene.environment = null;
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh && !obj.geometry.userData?.shared) {
         obj.geometry.dispose();
       }
     });
+    const gl = this.renderer.getContext();
     this.renderer.dispose();
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
     if (dom.parentElement === this.container) {
       this.container.removeChild(dom);
     }

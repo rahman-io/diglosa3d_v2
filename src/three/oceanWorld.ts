@@ -10,57 +10,9 @@ import {
 } from './seaBiotaCatalog';
 import { createWeaponMesh } from './weaponModels';
 
-export interface DivingGearDef {
-  id: DivingGearId;
-  name: string;
-  subtitle: string;
-  maxOxygenBonus: number;
-  drainMultiplier: number;
-  speedBonus: number;
-  torchPower: number;
-  craftCost: Partial<OceanMaterials>;
-  diamondCost: number;
-  color: string;
-}
-
-export const DIVING_GEAR_DEFS: Record<DivingGearId, DivingGearDef> = {
-  snorkel: {
-    id: 'snorkel',
-    name: 'Kacamata & Snorkel Karang',
-    subtitle: '+45 O₂ · Penglihatan jernih & hemat napas dangkal',
-    maxOxygenBonus: 45,
-    drainMultiplier: 0.65,
-    speedBonus: 0.08,
-    torchPower: 0.4,
-    craftCost: { fiber: 3, calcium: 2 },
-    diamondCost: 3,
-    color: '#38bdf8',
-  },
-  wetsuit_tank: {
-    id: 'wetsuit_tank',
-    name: 'Baju Selam & Tabung O₂',
-    subtitle: '+140 O₂ · Tahan tekanan Palung Abyssal (-80% boros O₂)',
-    maxOxygenBonus: 140,
-    drainMultiplier: 0.22,
-    speedBonus: 0.14,
-    torchPower: 0.8,
-    craftCost: { fiber: 4, calcium: 3, pearl: 2 },
-    diamondCost: 6,
-    color: '#22d3ee',
-  },
-  fins_torch: {
-    id: 'fins_torch',
-    name: 'Sirip Cepat & Senter Abyssal',
-    subtitle: '+38% Kecepatan Renang & Sinar Senter Terang di Palung',
-    maxOxygenBonus: 35,
-    drainMultiplier: 0.85,
-    speedBonus: 0.38,
-    torchPower: 2.8,
-    craftCost: { pearl: 2, shell: 2, fiber: 3 },
-    diamondCost: 5,
-    color: '#facc15',
-  },
-};
+import { DivingGearDef, DIVING_GEAR_DEFS } from '../data/worldAnchors';
+export type { DivingGearDef };
+export { DIVING_GEAR_DEFS };
 
 export interface OceanSeaMonsterSpawn {
   id: string;

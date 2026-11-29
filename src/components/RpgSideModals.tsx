@@ -20,7 +20,7 @@ import {
 import { User } from 'firebase/auth';
 import { soundEngine } from '../audio/soundEngine';
 import { formatBytesMb, getLocalOfflineState } from '../services/offlineSyncService';
-import { DIVING_GEAR_DEFS } from '../three/oceanWorld';
+import { DIVING_GEAR_DEFS, IELTS_TEMPORARILY_LOCKED } from '../data/worldAnchors';
 import {
   AMMO_COST,
   DIFF_CONFIG,
@@ -51,7 +51,6 @@ import {
 import { GuideTabContent } from './GuideTabContent';
 import { PWAInstallButton } from './PwaControls';
 import { Kingdom3DMap, SpotLegendIcon } from './RadarMinimap';
-import { IELTS_TEMPORARILY_LOCKED } from '../three/archipelagoWorld';
 import { RpgAvatarFrame, RpgBoardPanel, RpgNameplate, RpgPillButton } from './RpgUiKit';
 import { WeaponPreviewCanvas } from './WeaponPreviewCanvas';
 import { scrollFieldIntoView, useVisualViewport } from '../utils/useVisualViewport';

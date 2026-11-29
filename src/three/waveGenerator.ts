@@ -6,8 +6,21 @@ import {
 } from './monstersCatalog';
 import { MonsterType, WaveMonsterGroupSummary } from '../types/game';
 
-export const MIN_RANDOM_WAVE_MONSTERS = 20;
-export const MAX_RANDOM_WAVE_MONSTERS = 50;
+import {
+  clampWaveCount,
+  generateRandomWaveSeed,
+  MAX_RANDOM_WAVE_MONSTERS,
+  MIN_RANDOM_WAVE_MONSTERS,
+  rollRandomWaveCount,
+} from '../utils/waveSeed';
+
+export {
+  clampWaveCount,
+  generateRandomWaveSeed,
+  MAX_RANDOM_WAVE_MONSTERS,
+  MIN_RANDOM_WAVE_MONSTERS,
+  rollRandomWaveCount,
+};
 
 const LAND_MONSTER_TYPES: MonsterType[] = [
   'forest_slime',
@@ -41,26 +54,6 @@ function createSeededRng(seed: number): () => number {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-export function generateRandomWaveSeed(): number {
-  return Math.max(1, Math.floor(1 + Math.random() * 2147483640));
-}
-
-export function rollRandomWaveCount(seed?: number): number {
-  const rng = typeof seed === 'number' ? createSeededRng(seed ^ 0x9e3779b9) : Math.random;
-  const span = MAX_RANDOM_WAVE_MONSTERS - MIN_RANDOM_WAVE_MONSTERS + 1;
-  return MIN_RANDOM_WAVE_MONSTERS + Math.floor(rng() * span);
-}
-
-export function clampWaveCount(count?: number): number {
-  if (typeof count !== 'number' || !Number.isFinite(count)) {
-    return rollRandomWaveCount();
-  }
-  return Math.max(
-    MIN_RANDOM_WAVE_MONSTERS,
-    Math.min(MAX_RANDOM_WAVE_MONSTERS, Math.round(count)),
-  );
 }
 
 /**

@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createMaterialPalette } from '../three/materials';
+import { createMaterialPalette, MaterialPalette } from '../three/materials';
 import { createWeaponMesh } from '../three/weaponModels';
 import { WeaponId } from '../types/game';
 import { getDevicePerfProfile } from '../utils/devicePerf';
@@ -19,6 +19,11 @@ export const WeaponPreviewCanvas: React.FC<WeaponPreviewCanvasProps> = ({
   className = 'h-40 sm:h-48',
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const weaponPivotRef = useRef<THREE.Group | null>(null);
+  const paletteRef = useRef<MaterialPalette | null>(null);
+  const pedRingRef = useRef<THREE.Mesh | null>(null);
+  const boxRef = useRef(new THREE.Box3());
+  const centerRef = useRef(new THREE.Vector3());
 
   useEffect(() => {
     const host = hostRef.current;
@@ -72,6 +77,7 @@ export const WeaponPreviewCanvas: React.FC<WeaponPreviewCanvasProps> = ({
     scene.add(hemi, key, rim);
 
     const palette = createMaterialPalette(renderer, softGl, softGl || isUltraLow);
+    paletteRef.current = palette;
 
     // Metallic Turntable Pedestal
     const pedestal = new THREE.Mesh(
@@ -85,19 +91,20 @@ export const WeaponPreviewCanvas: React.FC<WeaponPreviewCanvasProps> = ({
     );
     pedRing.rotation.x = Math.PI / 2;
     pedRing.position.y = -0.48;
+    pedRingRef.current = pedRing;
     scene.add(pedestal, pedRing);
 
     const pivot = new THREE.Group();
-    const mesh = createWeaponMesh(weaponId, palette, 1.65);
-
-    // Center weapon around pivot
-    const box = new THREE.Box3().setFromObject(mesh);
-    const center = new THREE.Vector3();
-    box.getCenter(center);
-    mesh.position.sub(center);
-    pivot.add(mesh);
     pivot.position.y = 0.04;
+    weaponPivotRef.current = pivot;
     scene.add(pivot);
+
+    // Mount initial weapon mesh immediately
+    const initialMesh = createWeaponMesh(weaponId, palette, 1.65);
+    boxRef.current.setFromObject(initialMesh);
+    boxRef.current.getCenter(centerRef.current);
+    initialMesh.position.sub(centerRef.current);
+    pivot.add(initialMesh);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enablePan = false;
@@ -221,6 +228,9 @@ export const WeaponPreviewCanvas: React.FC<WeaponPreviewCanvasProps> = ({
 
     return () => {
       disposed = true;
+      weaponPivotRef.current = null;
+      paletteRef.current = null;
+      pedRingRef.current = null;
       window.cancelAnimationFrame(frameId);
       window.clearTimeout(timerId);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -234,11 +244,41 @@ export const WeaponPreviewCanvas: React.FC<WeaponPreviewCanvasProps> = ({
       });
       palette.dispose();
       envTex?.dispose();
+      const gl = renderer.getContext();
       renderer.dispose();
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
       if (renderer.domElement.parentElement === host) {
         host.removeChild(renderer.domElement);
       }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Swap only the 3D weapon mesh and ring accent when weaponId/owned changes — zero WebGL context churn
+  useEffect(() => {
+    const pivot = weaponPivotRef.current;
+    const palette = paletteRef.current;
+    if (!pivot || !palette) return;
+
+    for (let i = pivot.children.length - 1; i >= 0; i--) {
+      const child = pivot.children[i];
+      pivot.remove(child);
+      child.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry.dispose();
+        }
+      });
+    }
+
+    const mesh = createWeaponMesh(weaponId, palette, 1.65);
+    boxRef.current.setFromObject(mesh);
+    boxRef.current.getCenter(centerRef.current);
+    mesh.position.sub(centerRef.current);
+    pivot.add(mesh);
+
+    if (pedRingRef.current) {
+      pedRingRef.current.material = palette.getMat(owned ? 0xfbbf24 : 0x64748b, 'emissive');
+    }
   }, [weaponId, owned]);
 
   return (

@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { AlertTriangle, Crown, RotateCcw, Sparkles, X } from 'lucide-react';
-import { readSavedGameSummary } from '../three/RpgWorldEngine';
+import { readSavedGameSummary } from '../utils/saveSummary';
 import { RpgAvatarFrame, RpgBoardPanel, RpgNameplate, RpgPillButton } from './RpgUiKit';
 
 interface RetryConfirmModalProps {

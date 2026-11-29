@@ -532,7 +532,9 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
       });
       palette.dispose();
       envTex?.dispose();
+      const gl = renderer.getContext();
       renderer.dispose();
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
       if (renderer.domElement.parentElement === host) {
         host.removeChild(renderer.domElement);
       }

@@ -34,9 +34,12 @@ import {
   ZONE_DOORS,
 } from '../data/diglosaCatalog';
 import { CameraMode, CitizenGreetingLabel, DivingGearId, LiveMapSnapshot, OceanMaterials, PlaneAmmoType, RpgHudSnapshot, SwimStyleId, SwimStylePreference, WeaponId } from '../types/game';
-import { DIVING_GEAR_DEFS } from '../three/oceanWorld';
+import { DIVING_GEAR_DEFS } from '../data/worldAnchors';
 import { SEA_BIOTA_CATALOG } from '../three/seaBiotaCatalog';
-import { getWeaponThumbnails } from '../utils/weaponThumbnails';
+import {
+  getCachedWeaponThumbnails,
+  scheduleWeaponThumbnails,
+} from '../utils/weaponThumbnails';
 import { RadarMinimap, StarterWeaponPixelIcon, SwimSuitIcon } from './RadarMinimap';
 import { WeaponPreviewCanvas } from './WeaponPreviewCanvas';
 import { HUD_TUTORIAL_STEPS, HudTutorialOverlay } from './HudTutorialOverlay';
@@ -348,7 +351,7 @@ const ResilientMedallionImg: React.FC<{
   );
 };
 
-export const RpgHud: React.FC<RpgHudProps> = ({
+export const RpgHud: React.FC<RpgHudProps> = React.memo(({
   hud,
   muted,
   onToggleMute,
@@ -418,7 +421,13 @@ export const RpgHud: React.FC<RpgHudProps> = ({
     | { kind: 'weapon'; id: WeaponId }
     | { kind: 'tool'; id: 'pickaxe' | 'torch' | 'shield_block' | 'tnt' }
   >({ kind: 'weapon', id: hud.activeWeapon });
-  const [weaponThumbs] = useState<Partial<Record<WeaponId, string>>>(() => getWeaponThumbnails());
+  const [weaponThumbs, setWeaponThumbs] = useState<Partial<Record<WeaponId, string>>>(
+    () => getCachedWeaponThumbnails() ?? {},
+  );
+  useEffect(() => {
+    if (Object.keys(weaponThumbs).length > 0) return;
+    return scheduleWeaponThumbnails((thumbs) => setWeaponThumbs(thumbs));
+  }, [weaponThumbs]);
   const [showInfoHud, setShowInfoHud] = useState(false);
   const [tutorialDismissed, setTutorialDismissed] = useState(true);
   const [tutorialStepIdx, setTutorialStepIdx] = useState(0);
@@ -4063,4 +4072,4 @@ export const RpgHud: React.FC<RpgHudProps> = ({
       />
     </div>
   );
-};
+});
