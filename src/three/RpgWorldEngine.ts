@@ -3662,9 +3662,9 @@ export class RpgWorldEngine {
 
   public openDesaSchool(initialTab: DesaSchoolTab = 'sheets'): void {
     this.phase = 'learning';
-    this.heldKeys.clear();
-    this.tapMoveTarget = null;
+    this.stopWorldMovementAndAudio();
     this.applyCameraVisibilityAndControls();
+    soundEngine.setAmbientMode(this.resolveAmbientMode());
     soundEngine.playPick();
     this.callbacks.onOpenDesaSchool?.(initialTab);
     this.pushHud(true);
@@ -3883,7 +3883,7 @@ export class RpgWorldEngine {
     npc.mesh.rotation.y = npc.yaw;
 
     this.phase = 'dialogue';
-    this.heldKeys.clear();
+    this.stopWorldMovementAndAudio();
     this.applyCameraVisibilityAndControls();
     this.updateSideAngleDialogueCamera(
       this.heroPos.x,
@@ -15920,6 +15920,42 @@ export class RpgWorldEngine {
     this.pushHud(true);
   }
 
+  private resolveAmbientMode(): 'none' | 'day' | 'night' | 'deep_sea' {
+    if (this.phase === 'title' || this.phase === 'paused' || this.phase === 'gameover') {
+      return 'none';
+    }
+    if (this.worldMode === 'ocean' || this.isHeroUnderwater()) {
+      return 'deep_sea';
+    }
+    if (this.worldMode === 'overworld' || this.worldMode === 'school') {
+      return this.getCurrentDayPhase() === 'malam' ? 'night' : 'day';
+    }
+    return 'none';
+  }
+
+  private stopWorldMovementAndAudio(): void {
+    this.heldKeys.clear();
+    this.virtualMove = { x: 0, z: 0 };
+    this.tapMoveTarget = null;
+    this.lookPointer = null;
+    this.voiceMoveTimer = 0;
+    this.voiceMoveVec = { x: 0, z: 0 };
+    this.voiceSprint = false;
+    this.voiceAutoFire = false;
+    this.isAiming = false;
+    this.aimToggled = false;
+    this.rightAimHeld = false;
+    this.leftFireHeld = false;
+    this.hudFireHeld = false;
+    this.planeFireHeld = false;
+    this.oceanAscendHeld = false;
+    this.oceanDescendHeld = false;
+    this.heroVel.set(0, 0, 0);
+    this.clearCarControls();
+    this.clearPlaneControls();
+    soundEngine.stopGameplayMotionAudio();
+  }
+
   public setPhase(next: GamePhase): void {
     const wasDialogue = this.phase === 'dialogue';
     this.phase = next;
@@ -15933,19 +15969,7 @@ export class RpgWorldEngine {
     if (next !== 'playing') {
       this.damageFlashTimer = 0;
       this.cameraShakeTimer = 0;
-      this.voiceMoveTimer = 0;
-      this.voiceMoveVec = { x: 0, z: 0 };
-      this.voiceSprint = false;
-      this.voiceAutoFire = false;
-      this.isAiming = false;
-      this.aimToggled = false;
-      this.rightAimHeld = false;
-      this.leftFireHeld = false;
-      this.hudFireHeld = false;
-      this.clearCarControls();
-      this.clearPlaneControls();
-      soundEngine.setCarEngine(false, 0);
-      soundEngine.setPlaneEngine(false, 0);
+      this.stopWorldMovementAndAudio();
       if (document.pointerLockElement === this.renderer.domElement) {
         try {
           document.exitPointerLock?.();
@@ -15954,6 +15978,7 @@ export class RpgWorldEngine {
         }
       }
     }
+    soundEngine.setAmbientMode(this.resolveAmbientMode());
     this.applyCameraVisibilityAndControls();
     if (next === 'playing' && wasDialogue) {
       this.snapCameraBehindHero();
@@ -15980,6 +16005,10 @@ export class RpgWorldEngine {
     if (this.backgroundIdle === idle) return;
     this.backgroundIdle = idle;
     if (this.disposed) return;
+    if (idle) {
+      this.stopWorldMovementAndAudio();
+      soundEngine.setAmbientMode(this.resolveAmbientMode());
+    }
     if (!idle && !this.renderPaused) {
       this.lastTimeMs = performance.now();
       this.lastFrameRenderMs = 0;
@@ -16002,6 +16031,8 @@ export class RpgWorldEngine {
       this.cancelScheduledTick();
       this.scheduleNextTick();
     } else if (paused) {
+      this.stopWorldMovementAndAudio();
+      soundEngine.setAmbientMode(this.resolveAmbientMode());
       this.cancelScheduledTick();
     }
   }
@@ -19617,7 +19648,8 @@ export class RpgWorldEngine {
   public startAmmoQuiz(): void {
     const pool = pickSmartWords(VOCAB_CATALOG, 3, this.wordProgress);
     this.phase = 'learning';
-    this.heldKeys.clear();
+    this.stopWorldMovementAndAudio();
+    soundEngine.setAmbientMode(this.resolveAmbientMode());
     this.callbacks.onStartLearning({
       mode: 'quiz',
       title: 'Kuis Isi Peluru Gratis (+6 Peluru)',
@@ -19656,7 +19688,8 @@ export class RpgWorldEngine {
     }
     const picked = pickSmartWords(eligible, count, this.wordProgress);
     this.phase = 'learning';
-    this.heldKeys.clear();
+    this.stopWorldMovementAndAudio();
+    soundEngine.setAmbientMode(this.resolveAmbientMode());
     this.callbacks.onStartLearning({
       mode,
       title: catId !== undefined ? `Latihan Kategori` : zoneId ? ZONE_INFO[zoneId].name : 'Mode Belajar Cepat',
@@ -19696,7 +19729,8 @@ export class RpgWorldEngine {
     if (door.mode === 'duel') {
       const mini = DOOR_MINI_MONSTER[zId];
       this.phase = 'battle';
-      this.heldKeys.clear();
+      this.stopWorldMovementAndAudio();
+      soundEngine.setAmbientMode(this.resolveAmbientMode());
       soundEngine.playBoss();
       this.callbacks.onStartBattle({
         monsterId: `door1_${zId}`,
@@ -19716,7 +19750,8 @@ export class RpgWorldEngine {
     const deal = this.getOrCreateAreaDeal(zId);
     const wordIds = deal.doorWords[doorIndex] || getWordsForZone(zId).slice(0, 10).map((v) => v.id);
     this.phase = 'learning';
-    this.heldKeys.clear();
+    this.stopWorldMovementAndAudio();
+    soundEngine.setAmbientMode(this.resolveAmbientMode());
     soundEngine.playDoor();
     this.callbacks.onStartLearning({
       mode: door.mode,
@@ -20845,7 +20880,8 @@ export class RpgWorldEngine {
         this.exitDungeon();
       } else if (npc?.academySkill) {
         this.phase = 'academy';
-        this.heldKeys.clear();
+        this.stopWorldMovementAndAudio();
+        soundEngine.setAmbientMode(this.resolveAmbientMode());
         this.callbacks.onOpenAcademyExam(npc.academySkill);
         this.pushHud(true);
       }
@@ -21210,7 +21246,8 @@ export class RpgWorldEngine {
     if (pool.length === 0) return;
     const picked = pickSmartWords(pool, 1, this.wordProgress)[0] || pool[0];
     this.phase = 'learning';
-    this.heldKeys.clear();
+    this.stopWorldMovementAndAudio();
+    soundEngine.setAmbientMode(this.resolveAmbientMode());
     this.callbacks.onOpenCaveSeal({
       blockId: target.id,
       zoneId: this.dungeonState.zoneId,
@@ -22130,7 +22167,8 @@ export class RpgWorldEngine {
   public openCraftingTable(): void {
     if (this.phase !== 'playing' || this.worldMode !== 'dungeon') return;
     this.phase = 'learning';
-    this.heldKeys.clear();
+    this.stopWorldMovementAndAudio();
+    soundEngine.setAmbientMode(this.resolveAmbientMode());
     this.callbacks.onOpenCrafting();
     this.pushHud(true);
   }
@@ -23182,8 +23220,8 @@ export class RpgWorldEngine {
       return;
     }
     this.phase = 'battle';
-    this.heldKeys.clear();
-    this.tapMoveTarget = null;
+    this.stopWorldMovementAndAudio();
+    soundEngine.setAmbientMode(this.resolveAmbientMode());
     soundEngine.playBoss();
     const isZoneBoss = Boolean(m.isBoss && this.worldMode === 'dungeon');
     const isBossMinion = Boolean(m.isBossMinion && this.worldMode === 'dungeon');
@@ -23253,7 +23291,7 @@ export class RpgWorldEngine {
       if (this.phase !== 'title' && !this.multiplayerActive) {
         this.saveProgress();
       }
-      soundEngine.setWalking(false);
+      this.stopWorldMovementAndAudio();
     } else if (!this.disposed) {
       this.lastTimeMs = performance.now();
       this.lastFrameRenderMs = 0;
@@ -23276,13 +23314,7 @@ export class RpgWorldEngine {
   };
 
   private onWindowBlur = (): void => {
-    this.heldKeys.clear();
-    this.clearCarControls();
-    this.clearPlaneControls();
-    this.lookPointer = null;
-    this.rightAimHeld = false;
-    this.leftFireHeld = false;
-    this.hudFireHeld = false;
+    this.stopWorldMovementAndAudio();
     this.jumpBufferTimer = 0;
     this.isAiming = this.aimToggled;
   };
@@ -23291,7 +23323,9 @@ export class RpgWorldEngine {
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     this.lastInputActivityMs = performance.now();
-    this.heldKeys.add(e.code);
+    if (this.phase === 'playing') {
+      this.heldKeys.add(e.code);
+    }
     if (e.repeat) return;
 
     if (this.phase === 'playing') {
@@ -23977,6 +24011,8 @@ export class RpgWorldEngine {
             if (npc?.academySkill === 'exit') this.exitDungeon();
             else if (npc?.academySkill) {
               this.phase = 'academy';
+              this.stopWorldMovementAndAudio();
+              soundEngine.setAmbientMode(this.resolveAmbientMode());
               this.callbacks.onOpenAcademyExam(npc.academySkill);
             }
             this.pushHud(true);
@@ -24199,6 +24235,8 @@ export class RpgWorldEngine {
       this.phase === 'academy';
 
     if (isModalIdlePhase) {
+      soundEngine.stopGameplayMotionAudio();
+      soundEngine.setAmbientMode(this.resolveAmbientMode());
       if (this.forceRenderNextFrame) {
         this.forceRenderNextFrame = false;
         if (this.renderer.shadowMap.enabled) {
@@ -31523,20 +31561,9 @@ export class RpgWorldEngine {
       (this.multiplayerActive && this.isWorldAuthority() && this.phase === 'playing');
     this.updateOverworldDayNightAtmosphere(dt, shouldAdvanceClock);
     this.sunburnFxTimer += dt;
-    const ambientMode =
-      this.phase === 'title' || this.phase === 'paused' || this.phase === 'gameover'
-        ? 'none'
-        : this.worldMode === 'ocean' || this.isHeroUnderwater()
-        ? 'deep_sea'
-        : this.worldMode === 'overworld'
-        ? this.getCurrentDayPhase() === 'malam'
-          ? 'night'
-          : 'day'
-        : 'none';
-    soundEngine.setAmbientMode(ambientMode);
+    soundEngine.setAmbientMode(this.resolveAmbientMode());
     if (this.phase !== 'playing') {
-      soundEngine.setWalking(false);
-      soundEngine.setSwimmingAudio(false);
+      soundEngine.stopGameplayMotionAudio();
     }
 
     // Keep Hero breathing, blinking & alive even on title/story/dialogue/pause screens!

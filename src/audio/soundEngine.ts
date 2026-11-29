@@ -191,8 +191,13 @@ class SoundEngine {
     const el = this.walkAudio;
     if (!el) return;
     if (this.muted || !this.isWalking) {
-      if (!el.paused) {
-        el.pause();
+      el.pause();
+      if (el.currentTime > 0) {
+        try {
+          el.currentTime = 0;
+        } catch {
+          // ignore if metadata not yet loaded
+        }
       }
       return;
     }
@@ -205,8 +210,13 @@ class SoundEngine {
     const el = this.swimAudio;
     if (!el) return;
     if (this.muted || !this.isSwimmingSound) {
-      if (!el.paused) {
-        el.pause();
+      el.pause();
+      if (el.currentTime > 0) {
+        try {
+          el.currentTime = 0;
+        } catch {
+          // ignore if metadata not yet loaded
+        }
       }
       return;
     }
@@ -356,6 +366,13 @@ class SoundEngine {
     this.syncSwimPlayback();
   }
 
+  public stopGameplayMotionAudio(): void {
+    this.setWalking(false);
+    this.setSwimmingAudio(false);
+    this.setCarEngine(false, 0);
+    this.setPlaneEngine(false, 0);
+  }
+
   public setAmbientMode(mode: AmbientMode): void {
     if (this.ambientMode === mode) return;
     this.ambientMode = mode;
@@ -426,6 +443,7 @@ class SoundEngine {
     this.syncAmbientPlayback();
     if (muted) {
       this.setCarEngine(false, 0);
+      this.setPlaneEngine(false, 0);
       this.stopSpeech();
     }
   }

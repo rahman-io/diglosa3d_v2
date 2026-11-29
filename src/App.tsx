@@ -1181,23 +1181,31 @@ function DiglosaRpgApp() {
           return;
         }
         setSyncing(true);
-        syncRunToCloud({
-          playerName,
-          score: hud.score,
-          cityLevel: hud.level,
-          landmarksCount: hud.wordsMastered,
-          maxCombo: hud.maxStreak,
-          questsCompleted: questsDone,
-          districtTitle: hud.rankTitle,
-          cachedProfile: userProfileRef.current,
-        })
-          .then(({ newPersonalBest, profile }) => {
+        void probeFirestoreReachable()
+          .then((reachable) => {
+            if (!reachable) {
+              setCloudSyncNote('Mode offline: progres disimpan secara lokal di perangkat.');
+              return null;
+            }
+            return syncRunToCloud({
+              playerName,
+              score: hud.score,
+              cityLevel: hud.level,
+              landmarksCount: hud.wordsMastered,
+              maxCombo: hud.maxStreak,
+              questsCompleted: questsDone,
+              districtTitle: hud.rankTitle,
+              cachedProfile: userProfileRef.current,
+            });
+          })
+          .then((res) => {
+            if (!res) return;
             setCloudSyncNote(
-              newPersonalBest
+              res.newPersonalBest
                 ? 'Rekor baru berhasil diunggah ke Papan Peringkat Daring!'
                 : 'Progres petualangan tersinkronisasi ke Cloud.',
             );
-            if (profile) setUserProfile(profile);
+            if (res.profile) setUserProfile(res.profile);
             leaderboardFetchedAtRef.current = 0;
           })
           .catch(() => {

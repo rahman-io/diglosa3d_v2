@@ -15,6 +15,7 @@ import {
   getDocFromServer,
   getFirestore,
   initializeFirestore,
+  setLogLevel,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
@@ -36,9 +37,10 @@ function createFirestoreInstance(): Firestore {
   if (typeof window === 'undefined') {
     return getFirestore(app, databaseId);
   }
+  setLogLevel('silent');
   try {
     const settings: FirestoreSettings = {
-      experimentalForceLongPolling: true,
+      experimentalAutoDetectLongPolling: true,
     };
     return initializeFirestore(app, settings, databaseId);
   } catch {
@@ -197,6 +199,9 @@ export async function probeFirestoreReachable(timeoutMs = 4500): Promise<boolean
 let connectionTested = false;
 let onlineRetryBound = false;
 let visibleRetryBound = false;
+let transientConnectionRetries = 0;
+let transientRetryTimer: number | null = null;
+const MAX_TRANSIENT_CONNECTION_RETRIES = 2;
 
 function scheduleOnlineConnectionRetry(): void {
   if (typeof window === 'undefined' || onlineRetryBound) return;
@@ -205,10 +210,34 @@ function scheduleOnlineConnectionRetry(): void {
     'online',
     () => {
       onlineRetryBound = false;
+      transientConnectionRetries = 0;
       void testConnection();
     },
     { once: true },
   );
+}
+
+function scheduleTransientConnectionRetry(): void {
+  if (typeof window === 'undefined') return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    scheduleOnlineConnectionRetry();
+    return;
+  }
+  if (transientConnectionRetries >= MAX_TRANSIENT_CONNECTION_RETRIES) {
+    scheduleOnlineConnectionRetry();
+    return;
+  }
+  if (transientRetryTimer !== null) return;
+  const delayMs = transientConnectionRetries === 0 ? 3500 : 9000;
+  transientConnectionRetries += 1;
+  transientRetryTimer = window.setTimeout(() => {
+    transientRetryTimer = null;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      scheduleVisibleConnectionRetry();
+      return;
+    }
+    void testConnection();
+  }, delayMs);
 }
 
 function scheduleVisibleConnectionRetry(): void {
@@ -236,13 +265,14 @@ export async function testConnection(): Promise<void> {
   }
   const reachable = await probeFirestoreReachable();
   if (!reachable) {
-    scheduleOnlineConnectionRetry();
+    scheduleTransientConnectionRetry();
     return;
   }
   connectionTested = true;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
     lastReachableAt = Date.now();
+    transientConnectionRetries = 0;
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     if (msg.includes('the client is offline')) {
@@ -251,14 +281,15 @@ export async function testConnection(): Promise<void> {
       }
       connectionTested = false;
       lastReachableAt = 0;
-      scheduleOnlineConnectionRetry();
+      scheduleTransientConnectionRetry();
     } else if (msg.includes('unavailable')) {
       connectionTested = false;
       lastReachableAt = 0;
-      scheduleOnlineConnectionRetry();
+      scheduleTransientConnectionRetry();
     } else if (msg.includes('permission') || msg.includes('Missing or insufficient')) {
       // Server responded normally (rules denied reading test/connection), so Firestore is reachable
       lastReachableAt = Date.now();
+      transientConnectionRetries = 0;
     }
   }
 }
