@@ -163,7 +163,11 @@ export const STARTER_DESA_MAX_RADIUS = 98;
 export const STARTER_DESA_MIN_Z = 57.2;
 
 function isOnLockedNorthBridgeEntry(x: number, z: number): boolean {
-  return z < 61.8 && x >= -25.5 && x <= -12.5;
+  if (z >= 61.35 || z < 32.0) return false;
+  // Match exact bridge_desa centerline from (-26, 33) to (-18, 62.5) (halfWidth 2.0m)
+  const t = THREE.MathUtils.clamp((z - 33.0) / (62.5 - 33.0), 0, 1);
+  const centerX = -26.0 + t * (-18.0 - -26.0);
+  return Math.abs(x - centerX) <= 2.35;
 }
 
 export function isAllowedStarterWorldPos(x: number, z: number): boolean {
@@ -193,7 +197,7 @@ export function clampPosToStarterZone(pos: { x: number; z: number }, margin = 0.
     clamped = true;
   }
   if (isOnLockedNorthBridgeEntry(pos.x, pos.z)) {
-    pos.z = Math.max(pos.z, 61.8 + margin * 0.45);
+    pos.z = Math.max(pos.z, 61.45 + margin * 0.35);
     clamped = true;
   }
   if (!isStarterAirbasePos(pos.x, pos.z, 1.2)) {
@@ -293,7 +297,7 @@ export function nudgePosInsideStarterZone(
 ): boolean {
   let moved = false;
   if (isOnLockedNorthBridgeEntry(pos.x, pos.z) || pos.z < 60.0) {
-    pos.z = Math.max(pos.z, isOnLockedNorthBridgeEntry(pos.x, pos.z) ? 64.5 : 60.2);
+    pos.z = Math.max(pos.z, isOnLockedNorthBridgeEntry(pos.x, pos.z) ? 64.0 : 60.2);
     moved = true;
   }
   if (!isStarterAirbasePos(pos.x, pos.z, 1.2)) {

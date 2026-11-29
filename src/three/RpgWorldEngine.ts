@@ -3193,6 +3193,17 @@ export class RpgWorldEngine {
     targetZ: number,
   ): boolean {
     if (this.worldMode !== 'overworld') return true;
+    if (!this.otherIslandsUnlocked) {
+      if (m.isSkyMonster) {
+        if (!isAllowedStarterFlightPos(m.homeX, m.homeZ) || !isAllowedStarterFlightPos(targetX, targetZ)) {
+          return false;
+        }
+      } else {
+        if (!isAllowedStarterWorldPos(m.homeX, m.homeZ) || !isAllowedStarterWorldPos(targetX, targetZ)) {
+          return false;
+        }
+      }
+    }
     const targetIsland = getIslandDiskAtPosition(targetX, targetZ, 5.5);
 
     if (m.isSeaMonster) {
@@ -3685,21 +3696,50 @@ export class RpgWorldEngine {
     fallbackX: number,
     fallbackZ: number,
     clearance = 2.4,
+    enforceStarterBounds = false,
   ): void {
     const limit = WORLD_OCEAN_LIMIT - 12;
     pt.x = THREE.MathUtils.clamp(pt.x, -limit, limit);
     pt.z = THREE.MathUtils.clamp(pt.z, -limit, limit);
-    if (this.isOpenSeaPoint(pt.x, pt.z, clearance)) return;
-    if (this.isOpenSeaPoint(pt.x, fallbackZ, clearance)) {
+    if (enforceStarterBounds) {
+      clampPosToStarterZone(pt, 2.2);
+    }
+    const isValidWater = (tx: number, tz: number) =>
+      this.isOpenSeaPoint(tx, tz, clearance) &&
+      (!enforceStarterBounds || isAllowedStarterWorldPos(tx, tz));
+    if (isValidWater(pt.x, pt.z)) return;
+    if (isValidWater(pt.x, fallbackZ)) {
       pt.z = fallbackZ;
       return;
     }
-    if (this.isOpenSeaPoint(fallbackX, pt.z, clearance)) {
+    if (isValidWater(fallbackX, pt.z)) {
       pt.x = fallbackX;
       return;
     }
     pt.x = fallbackX;
     pt.z = fallbackZ;
+  }
+
+  private clampSkyMonsterPos(
+    m: RoamingMonster,
+    pt: { x: number; z: number },
+    prevX: number,
+    prevZ: number,
+  ): void {
+    const skyLimit = WORLD_OCEAN_LIMIT - 22;
+    const dOut = Math.hypot(pt.x, pt.z);
+    if (dOut > skyLimit && dOut > 0.001) {
+      pt.x = (pt.x / dOut) * skyLimit;
+      pt.z = (pt.z / dOut) * skyLimit;
+    }
+    if (this.worldMode === 'overworld' && !this.otherIslandsUnlocked) {
+      if (isAllowedStarterFlightPos(m.homeX, m.homeZ)) {
+        clampFlightPosToStarterZone(pt);
+      } else if (isAllowedStarterFlightPos(pt.x, pt.z)) {
+        pt.x = prevX;
+        pt.z = prevZ;
+      }
+    }
   }
 
   private initSeaMonsters(): void {
@@ -6333,13 +6373,20 @@ export class RpgWorldEngine {
       const len = Math.max(0.25, Math.hypot(pkt.dx, pkt.dz));
       if (m.isSeaMonster && this.worldMode === 'overworld') {
         const knockPt = { x: m.x + (pkt.dx / len) * 1.2, z: m.z + (pkt.dz / len) * 1.2 };
-        this.constrainSeaMonsterToWater(knockPt, m.x, m.z, 2.2);
+        this.constrainSeaMonsterToWater(
+          knockPt,
+          m.x,
+          m.z,
+          2.2,
+          !this.otherIslandsUnlocked && isAllowedStarterWorldPos(m.homeX, m.homeZ),
+        );
         m.x = knockPt.x;
         m.z = knockPt.z;
       } else if (m.isSkyMonster && this.worldMode === 'overworld') {
-        const skyLimit = WORLD_OCEAN_LIMIT - 20;
-        m.x = THREE.MathUtils.clamp(m.x + (pkt.dx / len) * 1.35, -skyLimit, skyLimit);
-        m.z = THREE.MathUtils.clamp(m.z + (pkt.dz / len) * 1.35, -skyLimit, skyLimit);
+        const skyPt = { x: m.x + (pkt.dx / len) * 1.35, z: m.z + (pkt.dz / len) * 1.35 };
+        this.clampSkyMonsterPos(m, skyPt, m.x, m.z);
+        m.x = skyPt.x;
+        m.z = skyPt.z;
       } else if (this.worldMode === 'overworld') {
         const knockPt = { x: m.x + (pkt.dx / len) * 1.05, z: m.z + (pkt.dz / len) * 1.05 };
         constrainToWalkableArchipelago(knockPt, 0.95);
@@ -17570,7 +17617,12 @@ export class RpgWorldEngine {
     this.pushHud(true);
   }
 
-  public recordWordAttempt(vocabId: string, ok: boolean, noLevel = false): void {
+  public recordWordAttempt(
+    vocabId: string,
+    ok: boolean,
+    noLevel = false,
+    deferSync = false,
+  ): void {
     const prev = this.wordProgress[vocabId] || { b: 0, r: 0, w: 0 };
     const next: WordProgress = {
       b: ok ? (noLevel ? prev.b : Math.min(5, prev.b + 1)) : Math.max(0, prev.b - 1),
@@ -17586,6 +17638,10 @@ export class RpgWorldEngine {
       this.dailyCount = 0;
     }
     this.dailyCount += 1;
+    if (!deferSync) {
+      this.saveProgress();
+      this.pushHud(true);
+    }
   }
 
   public completeLearningSession(
@@ -19437,13 +19493,23 @@ export class RpgWorldEngine {
         x: m.x + (dirX / len) * 1.35,
         z: m.z + (dirZ / len) * 1.35,
       };
-      this.constrainSeaMonsterToWater(knockPt, m.x, m.z, 2.2);
+      this.constrainSeaMonsterToWater(
+        knockPt,
+        m.x,
+        m.z,
+        2.2,
+        !this.otherIslandsUnlocked && isAllowedStarterWorldPos(m.homeX, m.homeZ),
+      );
       m.x = knockPt.x;
       m.z = knockPt.z;
     } else if (m.isSkyMonster && this.worldMode === 'overworld') {
-      const skyLimit = WORLD_OCEAN_LIMIT - 20;
-      m.x = THREE.MathUtils.clamp(m.x + (dirX / len) * 1.45, -skyLimit, skyLimit);
-      m.z = THREE.MathUtils.clamp(m.z + (dirZ / len) * 1.45, -skyLimit, skyLimit);
+      const skyPt = {
+        x: m.x + (dirX / len) * 1.45,
+        z: m.z + (dirZ / len) * 1.45,
+      };
+      this.clampSkyMonsterPos(m, skyPt, m.x, m.z);
+      m.x = skyPt.x;
+      m.z = skyPt.z;
     } else if (this.worldMode === 'overworld') {
       const knockPt = {
         x: m.x + (dirX / len) * 1.15,
@@ -38074,7 +38140,13 @@ export class RpgWorldEngine {
         2.0,
       );
     }
-    this.constrainSeaMonsterToWater(seaPt, prevX, prevZ, 2.6);
+    this.constrainSeaMonsterToWater(
+      seaPt,
+      prevX,
+      prevZ,
+      2.6,
+      !this.otherIslandsUnlocked && isAllowedStarterWorldPos(m.homeX, m.homeZ),
+    );
     m.x = seaPt.x;
     m.z = seaPt.z;
 
@@ -38343,17 +38415,12 @@ export class RpgWorldEngine {
       monAttackProg = 1 - (m.attackAnimTimer ?? 0) / 0.34;
     }
 
-    const skyLimit = WORLD_OCEAN_LIMIT - 22;
-    const dOut = Math.hypot(nextMx, nextMz);
-    if (dOut > skyLimit && dOut > 0.001) {
-      nextMx = (nextMx / dOut) * skyLimit;
-      nextMz = (nextMz / dOut) * skyLimit;
-    }
-
     const prevX = m.x;
     const prevZ = m.z;
-    m.x = nextMx;
-    m.z = nextMz;
+    const skyPt = { x: nextMx, z: nextMz };
+    this.clampSkyMonsterPos(m, skyPt, prevX, prevZ);
+    m.x = skyPt.x;
+    m.z = skyPt.z;
 
     const skySpd = Math.hypot(m.x - prevX, m.z - prevZ) / Math.max(0.001, dt);
     m.walkPhase = (m.walkPhase ?? m.patrolPhase) + dt * (4.2 + skySpd * 0.65);
@@ -38810,6 +38877,7 @@ export class RpgWorldEngine {
       });
       for (const m of this.monsters) {
         if (!m.alive) continue;
+        if (!this.otherIslandsUnlocked && !isAllowedStarterWorldPos(m.homeX, m.homeZ)) continue;
         blips.push({
           id: `om_${m.id}`,
           x: m.x,
@@ -38821,6 +38889,7 @@ export class RpgWorldEngine {
       }
       for (const m of this.seaMonsters) {
         if (!m.alive) continue;
+        if (!this.otherIslandsUnlocked && !isAllowedStarterWorldPos(m.homeX, m.homeZ)) continue;
         blips.push({
           id: `sea_${m.id}`,
           x: m.x,
@@ -38832,6 +38901,7 @@ export class RpgWorldEngine {
       }
       for (const m of this.skyMonsters) {
         if (!m.alive) continue;
+        if (!this.otherIslandsUnlocked && !isAllowedStarterFlightPos(m.homeX, m.homeZ)) continue;
         blips.push({
           id: `sky_${m.id}`,
           x: m.x,
@@ -39751,17 +39821,30 @@ export class RpgWorldEngine {
       : Math.max(0, caveTotal - caveRemaining);
 
     const seaSkyCount = this.seaMonsters.length + this.skyMonsters.length;
+    const starterLand = this.otherIslandsUnlocked
+      ? this.monsters
+      : this.monsters.filter((m) => isAllowedStarterWorldPos(m.homeX, m.homeZ));
+    const starterSea = this.otherIslandsUnlocked
+      ? this.seaMonsters
+      : this.seaMonsters.filter((m) => isAllowedStarterWorldPos(m.homeX, m.homeZ));
+    const starterSky = this.otherIslandsUnlocked
+      ? this.skyMonsters
+      : this.skyMonsters.filter((m) => isAllowedStarterFlightPos(m.homeX, m.homeZ));
     const remainingAll =
-      this.monsters.filter((m) => m.alive).length +
-      this.seaMonsters.filter((m) => m.alive).length +
-      this.skyMonsters.filter((m) => m.alive).length;
-    const expectedTotal = (this.getCurrentDayPhase() === 'malam' ? 50 : 30) + seaSkyCount;
-    const totalAll = Math.max(
-      (this.missionWaveCount || this.nightWaveTotal || (this.getCurrentDayPhase() === 'malam' ? 50 : 30)) +
-        seaSkyCount,
-      expectedTotal,
-      remainingAll,
-    );
+      starterLand.filter((m) => m.alive).length +
+      starterSea.filter((m) => m.alive).length +
+      starterSky.filter((m) => m.alive).length;
+    const expectedTotal = this.otherIslandsUnlocked
+      ? (this.getCurrentDayPhase() === 'malam' ? 50 : 30) + seaSkyCount
+      : starterLand.length + starterSea.length + starterSky.length;
+    const totalAll = this.otherIslandsUnlocked
+      ? Math.max(
+          (this.missionWaveCount || this.nightWaveTotal || (this.getCurrentDayPhase() === 'malam' ? 50 : 30)) +
+            seaSkyCount,
+          expectedTotal,
+          remainingAll,
+        )
+      : Math.max(expectedTotal, remainingAll);
     const defeatedAll = Math.max(0, totalAll - remainingAll);
 
     const zoneIsland = this.getZoneIslandCounts(zoneId);

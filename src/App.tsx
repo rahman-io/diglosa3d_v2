@@ -1037,6 +1037,7 @@ function DiglosaRpgApp() {
           return;
         }
         if (desaSchoolOpen) {
+          soundEngine.stopSpeech();
           setDesaSchoolOpen(false);
           engineRef.current?.setPhase('playing');
           return;
@@ -3100,10 +3101,11 @@ function DiglosaRpgApp() {
         open={desaSchoolOpen}
         playerName={playerName}
         wordProgress={hud.wordProgress}
-        onRecordWord={(vocabId, correct, noLevel) =>
-          engineRef.current?.recordWordAttempt(vocabId, correct, noLevel)
+        onRecordWord={(vocabId, correct, noLevel, deferSync) =>
+          engineRef.current?.recordWordAttempt(vocabId, correct, noLevel, deferSync)
         }
         onClose={() => {
+          soundEngine.stopSpeech();
           setDesaSchoolOpen(false);
           engineRef.current?.setPhase('playing');
         }}

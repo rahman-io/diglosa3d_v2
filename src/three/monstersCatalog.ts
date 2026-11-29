@@ -3111,9 +3111,9 @@ export interface OverworldSurfaceSpawnTemplate {
 // 30 Monster Siang (Pagi/Siang/Sore): 21 Tanpa Tantangan Inggris (70%) + 9 Tantangan Inggris (30%)
 export const DAY_SURFACE_SPAWNS: OverworldSurfaceSpawnTemplate[] = [
   // Desa Sapaan (4: 3 combat + 1 quiz)
-  { zoneId: 'desa_sapaan', name: 'Forest Slime', type: 'forest_slime', x: 18, z: 98, combatOnly: true },
+  { zoneId: 'desa_sapaan', name: 'Forest Slime', type: 'forest_slime', x: 12, z: 92, combatOnly: true },
   { zoneId: 'desa_sapaan', name: 'Poison Beetle', type: 'poison_beetle', x: -32, z: 98, combatOnly: true },
-  { zoneId: 'desa_sapaan', name: 'Thorn Goblin', type: 'thorn_goblin', x: 34, z: 128, combatOnly: true },
+  { zoneId: 'desa_sapaan', name: 'Thorn Goblin', type: 'thorn_goblin', x: 18, z: 146, combatOnly: true },
   { zoneId: 'desa_sapaan', name: 'Wild Boar Kata', type: 'wild_boar', x: -36, z: 140, combatOnly: false },
 
   // Pasar Rasa (4: 3 combat + 1 quiz)
@@ -3158,10 +3158,10 @@ export const DAY_SURFACE_SPAWNS: OverworldSurfaceSpawnTemplate[] = [
 // 50 Monster Malam: 35 Tanpa Tantangan Inggris (70%) + 15 Tantangan Inggris (30%)
 export const NIGHT_SURFACE_SPAWNS: OverworldSurfaceSpawnTemplate[] = [
   // Desa Sapaan (7: 5 combat + 2 quiz)
-  { zoneId: 'desa_sapaan', name: 'Forest Slime', type: 'forest_slime', x: 16, z: 96, combatOnly: true },
+  { zoneId: 'desa_sapaan', name: 'Forest Slime', type: 'forest_slime', x: 12, z: 92, combatOnly: true },
   { zoneId: 'desa_sapaan', name: 'Forest Slime', type: 'forest_slime', x: -26, z: 86, combatOnly: true },
   { zoneId: 'desa_sapaan', name: 'Poison Beetle', type: 'poison_beetle', x: -38, z: 108, combatOnly: true },
-  { zoneId: 'desa_sapaan', name: 'Thorn Goblin', type: 'thorn_goblin', x: 36, z: 120, combatOnly: true },
+  { zoneId: 'desa_sapaan', name: 'Thorn Goblin', type: 'thorn_goblin', x: 14, z: 132, combatOnly: true },
   { zoneId: 'desa_sapaan', name: 'Thorn Goblin', type: 'thorn_goblin', x: 22, z: 148, combatOnly: true },
   { zoneId: 'desa_sapaan', name: 'Wild Boar Kata', type: 'wild_boar', x: -34, z: 144, combatOnly: false },
   { zoneId: 'desa_sapaan', name: 'Dire Wolf Kata', type: 'dire_wolf', x: 2, z: 78, combatOnly: false },
@@ -3233,13 +3233,13 @@ export interface SeaMonsterSpawnTemplate {
 // 12 Predator Laut Ganas (semua 10 jenis monster laut dari lembar desain) tersebar di selat & lautan antar pulau!
 export const SEA_MONSTER_SPAWNS: SeaMonsterSpawnTemplate[] = [
   // Pesisir Pulau Desa Sapaan (mengelilingi pesisir barat daya, selatan, & timur pulau Desa Sapaan)
-  { zoneId: 'desa_sapaan', name: 'Goring Shark (Hiu Ganas)', type: 'goring_shark', x: -68, z: 140 },
+  { zoneId: 'desa_sapaan', name: 'Goring Shark (Hiu Ganas)', type: 'goring_shark', x: -74, z: 106 },
   { zoneId: 'desa_sapaan', name: 'Venomous Box Jelly (Ubur-Ubur Maut)', type: 'venomous_box_jelly', x: 18, z: 188 },
-  { zoneId: 'desa_sapaan', name: 'Goring Shark (Hiu Ganas)', type: 'goring_shark', x: 68, z: 134 },
+  { zoneId: 'desa_sapaan', name: 'Goring Shark (Hiu Ganas)', type: 'goring_shark', x: 74, z: 136 },
 
   // Selat Pasar Rasa <-> Hub & Laut Barat
   { zoneId: 'pasar_rasa', name: 'Giant Bone-Jaw (Ikan Purba)', type: 'giant_bone_jaw', x: -94, z: -4 },
-  { zoneId: 'pasar_rasa', name: 'Venomous Box Jelly (Ubur-Ubur Maut)', type: 'venomous_box_jelly', x: -108, z: 112 },
+  { zoneId: 'pasar_rasa', name: 'Venomous Box Jelly (Ubur-Ubur Maut)', type: 'venomous_box_jelly', x: -134, z: 120 },
   { zoneId: 'pasar_rasa', name: 'Shadow Angler (Monster Laut Dalam)', type: 'shadow_angler', x: -178, z: 18 },
 
   // Selat Hutan Satwa <-> Menara Waktu
@@ -3272,7 +3272,7 @@ export const SKY_MONSTER_SPAWNS: SkyMonsterSpawnTemplate[] = [
   // Desa Sapaan & Langit Pesisir Luar (3 yaitu 2 combat + 1 quiz, aman dari area spawn awal desa)
   { zoneId: 'desa_sapaan', name: 'Crimson Phoenix (Burung Api)', type: 'crimson_phoenix', x: 64, z: 168, combatOnly: true },
   { zoneId: 'desa_sapaan', name: 'Blight Hornet (Tawon Beracun)', type: 'blight_hornet', x: -74, z: 132, combatOnly: true },
-  { zoneId: 'desa_sapaan', name: 'Giant Phantom Kata', type: 'giant_phantom', x: 44, z: 68, combatOnly: false },
+  { zoneId: 'desa_sapaan', name: 'Giant Phantom Kata', type: 'giant_phantom', x: 32, z: 82, combatOnly: false },
 
   // Pasar Rasa & Langit Barat (3: 2 combat + 1 quiz)
   { zoneId: 'pasar_rasa', name: 'Shadow Harpy (Harpi Kegelapan)', type: 'shadow_harpy', x: -112, z: 62, combatOnly: true },

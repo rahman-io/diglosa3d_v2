@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
@@ -34,7 +34,12 @@ interface DesaSchoolModalProps {
   open: boolean;
   playerName: string;
   wordProgress: Record<string, WordProgress>;
-  onRecordWord: (vocabId: string, correct: boolean, suppressLevelUp?: boolean) => void;
+  onRecordWord: (
+    vocabId: string,
+    correct: boolean,
+    suppressLevelUp?: boolean,
+    deferSync?: boolean,
+  ) => void;
   onClose: () => void;
 }
 
@@ -73,9 +78,31 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
   const [answeredChallenge, setAnsweredChallenge] = useState<{
     vocabId: string;
     correct: boolean;
+    matchedVocabIds?: string[];
+    mistakeVocabIds?: string[];
   } | null>(null);
+  const [selectedReviewVocabId, setSelectedReviewVocabId] = useState<string | null>(null);
+  const [practiceFallbackReview, setPracticeFallbackReview] = useState(false);
   const [showTeacherHint, setShowTeacherHint] = useState(true);
   const [practiceFinished, setPracticeFinished] = useState(false);
+
+  useEffect(() => {
+    if (!open) {
+      soundEngine.stopSpeech();
+      if (practiceFinished) {
+        setPracticeFinished(false);
+        setAnsweredChallenge(null);
+        setSelectedReviewVocabId(null);
+        setDeck([]);
+        setDeckIdx(0);
+        setDeckCorrect(0);
+      }
+      return;
+    }
+    return () => {
+      soundEngine.stopSpeech();
+    };
+  }, [open, practiceFinished]);
 
   const filteredWords = useMemo(() => {
     return desaWords.filter((w) => {
@@ -111,10 +138,16 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
     catFilter: number | 'all' = selectedCatId,
     unmasteredOnly: boolean = onlyUnmastered,
   ) => {
+    soundEngine.stopSpeech();
     let pool = desaWords.filter((w) => (catFilter === 'all' ? true : w.catId === catFilter));
+    let usedFallback = false;
     if (unmasteredOnly) {
       const unm = pool.filter((w) => (wordProgress[w.id]?.b ?? 0) < 3);
-      if (unm.length > 0) pool = unm;
+      if (unm.length > 0) {
+        pool = unm;
+      } else if (pool.length > 0) {
+        usedFallback = true;
+      }
     }
     if (pool.length === 0) pool = desaWords;
 
@@ -144,14 +177,43 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
     setDeckIdx(0);
     setDeckCorrect(0);
     setAnsweredChallenge(null);
+    setSelectedReviewVocabId(null);
+    setPracticeFallbackReview(usedFallback);
     setPracticeFinished(false);
   };
 
   if (!open) return null;
 
+  const handleCloseModal = () => {
+    soundEngine.stopSpeech();
+    onClose();
+  };
+
+  const handleSwitchTab = (nextTab: SchoolTab) => {
+    if (nextTab !== activeTab) {
+      soundEngine.stopSpeech();
+    }
+    setActiveTab(nextTab);
+    if (nextTab === 'practice' && deck.length === 0) {
+      buildPracticeDeck(selectedCatId, onlyUnmastered);
+    }
+  };
+
   const currentChallenge = deck[deckIdx] ?? null;
-  const currentChallengeWord = currentChallenge ? VOCAB_BY_ID[currentChallenge.vocabId] : null;
-  const currentChallengeExp = currentChallenge ? getDesaWordExplanation(currentChallenge.vocabId) : null;
+  const matchReviewIds =
+    currentChallenge?.type === 'match_pairs'
+      ? currentChallenge.pairs.map((p) => p.vocabId)
+      : [];
+  const activeReviewVocabId =
+    currentChallenge?.type === 'match_pairs' &&
+    selectedReviewVocabId &&
+    matchReviewIds.includes(selectedReviewVocabId)
+      ? selectedReviewVocabId
+      : currentChallenge?.vocabId ?? null;
+  const currentChallengeWord = activeReviewVocabId ? VOCAB_BY_ID[activeReviewVocabId] : null;
+  const currentChallengeExp = activeReviewVocabId
+    ? getDesaWordExplanation(activeReviewVocabId)
+    : null;
   const currentChallengeTopic = currentChallengeWord
     ? findTopicGuide(currentChallengeWord.catId)
     : activeTopicGuide;
@@ -183,7 +245,7 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
               </span>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleCloseModal}
                 aria-label="Tutup Sekolah"
                 className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-slate-900/80 text-slate-100 hover:bg-slate-800"
               >
@@ -199,7 +261,7 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
                 <RpgPillButton
                   variant={activeTab === 'study' ? 'green' : 'cream'}
                   size="sm"
-                  onClick={() => setActiveTab('study')}
+                  onClick={() => handleSwitchTab('study')}
                 >
                   <BookOpen className="h-3.5 w-3.5 shrink-0" />
                   <span>Materi & Penjelasan Guru</span>
@@ -207,10 +269,7 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
                 <RpgPillButton
                   variant={activeTab === 'practice' ? 'gold' : 'cream'}
                   size="sm"
-                  onClick={() => {
-                    setActiveTab('practice');
-                    if (deck.length === 0) buildPracticeDeck(selectedCatId, onlyUnmastered);
-                  }}
+                  onClick={() => handleSwitchTab('practice')}
                 >
                   <Sparkles className="h-3.5 w-3.5 shrink-0" />
                   <span>Tantangan 6 Mode + Penjelasan</span>
@@ -454,7 +513,7 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
                     <RotateCcw className="h-4 w-4" />
                     <span>Latihan Sesi Baru</span>
                   </RpgPillButton>
-                  <RpgPillButton variant="cream" size="sm" onClick={() => setActiveTab('study')}>
+                  <RpgPillButton variant="cream" size="sm" onClick={() => handleSwitchTab('study')}>
                     <BookOpen className="h-4 w-4" />
                     <span>Kembali ke Catatan Guru</span>
                   </RpgPillButton>
@@ -485,11 +544,33 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
                       key={`${deckIdx}_${currentChallenge.vocabId}_${currentChallenge.type}`}
                       challenge={currentChallenge}
                       onResolved={(outcome) => {
-                        onRecordWord(outcome.vocabId, outcome.correct, false);
+                        const matchedIds =
+                          outcome.matchedVocabIds && outcome.matchedVocabIds.length > 0
+                            ? outcome.matchedVocabIds
+                            : null;
+                        if (matchedIds) {
+                          const mistakeSet = new Set(outcome.mistakeVocabIds ?? []);
+                          matchedIds.forEach((vId, idx) => {
+                            const isLast = idx === matchedIds.length - 1;
+                            onRecordWord(
+                              vId,
+                              outcome.correct && !mistakeSet.has(vId),
+                              false,
+                              !isLast,
+                            );
+                          });
+                        } else {
+                          onRecordWord(outcome.vocabId, outcome.correct, false, false);
+                        }
                         if (outcome.correct) setDeckCorrect((c) => c + 1);
+                        setSelectedReviewVocabId(
+                          matchedIds ? matchedIds[0] : outcome.vocabId,
+                        );
                         setAnsweredChallenge({
                           vocabId: outcome.vocabId,
                           correct: outcome.correct,
+                          matchedVocabIds: matchedIds ?? undefined,
+                          mistakeVocabIds: outcome.mistakeVocabIds,
                         });
                       }}
                     />
@@ -500,9 +581,11 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
                           variant="green"
                           size="sm"
                           onClick={() => {
+                            soundEngine.stopSpeech();
                             if (deckIdx + 1 < deck.length) {
                               setDeckIdx((i) => i + 1);
                               setAnsweredChallenge(null);
+                              setSelectedReviewVocabId(null);
                             } else {
                               setPracticeFinished(true);
                             }
@@ -513,6 +596,11 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
                       </div>
                     )}
                   </div>
+                  {practiceFallbackReview && (
+                    <div className="rounded-xl border border-emerald-300/30 bg-emerald-950/35 px-3 py-1.5 text-[11px] font-bold text-emerald-200">
+                      Semua kosakata pada topik ini sudah dikuasai! Sesi ini memutar ulang materi pemantapan.
+                    </div>
+                  )}
                 </div>
 
                 {/* Live Teacher Explanation alongside Challenge */}
@@ -549,6 +637,40 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
 
                         {answeredChallenge && currentChallengeExp && currentChallengeWord ? (
                           <div className="space-y-2 rounded-xl border border-amber-300/40 bg-slate-950/80 p-3">
+                            {currentChallenge.type === 'match_pairs' && (
+                              <div className="space-y-1.5 border-b border-white/10 pb-2">
+                                <div className="text-[10px] font-black uppercase tracking-wider text-emerald-300">
+                                  Pilih Pasangan Kata (5/5) untuk Penjelasan & Audio:
+                                </div>
+                                <div className="flex flex-wrap gap-1">
+                                  {currentChallenge.pairs.map((pair) => {
+                                    const isActivePair = activeReviewVocabId === pair.vocabId;
+                                    const hadMistake = answeredChallenge.mistakeVocabIds?.includes(
+                                      pair.vocabId,
+                                    );
+                                    return (
+                                      <button
+                                        key={pair.vocabId}
+                                        type="button"
+                                        onClick={() => {
+                                          setSelectedReviewVocabId(pair.vocabId);
+                                          soundEngine.speakEnglish(pair.audioWord);
+                                        }}
+                                        className={`rounded-lg border px-2 py-0.5 text-[10px] font-black transition ${
+                                          isActivePair
+                                            ? 'border-amber-300 bg-amber-500/25 text-amber-100'
+                                            : hadMistake
+                                            ? 'border-rose-400/40 bg-rose-950/50 text-rose-200 hover:bg-rose-900/50'
+                                            : 'border-emerald-300/35 bg-emerald-950/40 text-emerald-200 hover:bg-emerald-900/50'
+                                        }`}
+                                      >
+                                        {pair.audioWord}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-1.5 font-black text-amber-200">
                                 <CheckCircle2

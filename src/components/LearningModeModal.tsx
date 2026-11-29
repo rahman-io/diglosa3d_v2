@@ -386,7 +386,14 @@ export const LearningModeModal: React.FC<LearningModeModalProps> = ({
     if (!session || !currentDuoChallenge) return;
     const isSpeakBypass = outcome.skipped && currentDuoChallenge.type === 'speak';
     if (!isSpeakBypass) {
-      onRecordWord(outcome.vocabId, outcome.correct, false);
+      if (outcome.matchedVocabIds && outcome.matchedVocabIds.length > 0) {
+        const mistakeSet = new Set(outcome.mistakeVocabIds ?? []);
+        for (const vId of outcome.matchedVocabIds) {
+          onRecordWord(vId, outcome.correct && !mistakeSet.has(vId), false);
+        }
+      } else {
+        onRecordWord(outcome.vocabId, outcome.correct, false);
+      }
     }
 
     let nextCombo = combo;

@@ -34,6 +34,8 @@ export interface DuolingoChallengeOutcome {
   skipped: boolean;
   vocabId: string;
   mistakes: number;
+  matchedVocabIds?: string[];
+  mistakeVocabIds?: string[];
 }
 
 interface DuolingoChallengeViewProps {
@@ -207,6 +209,7 @@ export const DuolingoChallengeView: React.FC<DuolingoChallengeViewProps> = ({
     null,
   );
   const [matchMistakes, setMatchMistakes] = useState(0);
+  const [matchMistakeVocabIds, setMatchMistakeVocabIds] = useState<string[]>([]);
 
   const lastRelicTickRef = useRef(relicEliminateTick);
   const resolvedRef = useRef(false);
@@ -285,6 +288,7 @@ export const DuolingoChallengeView: React.FC<DuolingoChallengeViewProps> = ({
     setMatchedVocabIds([]);
     setWrongPairFlash(null);
     setMatchMistakes(0);
+    setMatchMistakeVocabIds([]);
     lastRelicTickRef.current = relicEliminateTick;
 
     if (challenge.type === 'word_bank_translate' || challenge.type === 'listen_word_bank') {
@@ -428,7 +432,14 @@ export const DuolingoChallengeView: React.FC<DuolingoChallengeViewProps> = ({
   ]);
 
   const finishOutcome = useCallback(
-    (ok: boolean, skipped: boolean, note: string, mistakes = 0) => {
+    (
+      ok: boolean,
+      skipped: boolean,
+      note: string,
+      mistakes = 0,
+      matchedIdsOverride?: string[],
+      mistakeIdsOverride?: string[],
+    ) => {
       if (resolvedRef.current) return;
       resolvedRef.current = true;
       feedbackEnteredAtRef.current = Date.now();
@@ -447,6 +458,8 @@ export const DuolingoChallengeView: React.FC<DuolingoChallengeViewProps> = ({
         skipped,
         vocabId: challenge.vocabId,
         mistakes,
+        matchedVocabIds: matchedIdsOverride,
+        mistakeVocabIds: mistakeIdsOverride,
       });
     },
     [challenge.vocabId, onResolved, stopMicResources],
@@ -833,12 +846,22 @@ export const DuolingoChallengeView: React.FC<DuolingoChallengeViewProps> = ({
         const nextMatched = [...matchedVocabIds, leftId];
         setMatchedVocabIds(nextMatched);
         if (nextMatched.length >= challenge.pairs.length) {
-          finishOutcome(true, false, 'Semua 5 pasangan kosakata cocok!', matchMistakes);
+          finishOutcome(
+            true,
+            false,
+            'Semua 5 pasangan kosakata cocok!',
+            matchMistakes,
+            challenge.pairs.map((p) => p.vocabId),
+            matchMistakeVocabIds,
+          );
         }
       } else {
         soundEngine.playWrongAnswer();
         const nextMistakes = matchMistakes + 1;
         setMatchMistakes(nextMistakes);
+        setMatchMistakeVocabIds((prev) =>
+          Array.from(new Set([...prev, leftId, rightId])),
+        );
         setWrongPairFlash({ leftId, rightId });
         onMatchMistake?.(leftId, nextMistakes);
         scheduleSafeTimeout(() => setWrongPairFlash(null), 460);
@@ -852,6 +875,7 @@ export const DuolingoChallengeView: React.FC<DuolingoChallengeViewProps> = ({
       selSide,
       finishOutcome,
       matchMistakes,
+      matchMistakeVocabIds,
       onMatchMistake,
       scheduleSafeTimeout,
     ],
