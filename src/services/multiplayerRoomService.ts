@@ -115,6 +115,31 @@ export function generateRoomCode(length = 6): string {
   return code;
 }
 
+const ROOM_ID_RX = /^[a-zA-Z0-9_-]{4,64}$/;
+const DOC_UID_RX = /^[a-zA-Z0-9_-]{1,128}$/;
+const VALID_CHARACTER_IDS: ReadonlySet<CharacterPresetId> = new Set([
+  'hoot_emerald',
+  'aria_sky',
+  'karsa_crimson',
+  'raka_gold',
+  'luna_violet',
+  'nusa_teal',
+]);
+
+function isValidRoomId(roomId: string): boolean {
+  return typeof roomId === 'string' && ROOM_ID_RX.test(roomId);
+}
+
+function isValidDocUid(uid: string): boolean {
+  return typeof uid === 'string' && DOC_UID_RX.test(uid);
+}
+
+function sanitizeCharacterId(id: unknown): CharacterPresetId {
+  return typeof id === 'string' && VALID_CHARACTER_IDS.has(id as CharacterPresetId)
+    ? (id as CharacterPresetId)
+    : 'hoot_emerald';
+}
+
 export function normalizeRoomCode(raw: string): string {
   return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
 }
@@ -826,6 +851,9 @@ export async function rejoinRoomById(params: {
   }
 
   const roomId = params.roomId.trim();
+  if (!isValidRoomId(roomId)) {
+    throw new Error('ID room tidak valid.');
+  }
   const roomRef = doc(db, ROOMS_COLLECTION, roomId);
   const roomPath = `${ROOMS_COLLECTION}/${roomId}`;
   const memberRef = doc(db, ROOMS_COLLECTION, roomId, 'members', user.uid);
@@ -1335,6 +1363,9 @@ export async function sendWebRtcSignal(params: {
 }): Promise<void> {
   const user = auth.currentUser;
   if (!user || !user.emailVerified) return;
+  if (!isValidRoomId(params.roomId) || !isValidDocUid(params.toUid) || params.toUid === user.uid) {
+    return;
+  }
   const path = `${ROOMS_COLLECTION}/${params.roomId}/signals`;
   try {
     await addDoc(collection(db, path), {
@@ -1598,8 +1629,8 @@ export function subscribePlayerLiveStates(
         // Allow up to 10 minutes tolerance for device clock skew across continents
         if (updatedAtMs > 0 && now - updatedAtMs > 10 * 60 * 1000) return;
 
-        const cleanName = (d.displayName || 'Teman').slice(0, 32);
-        const charId = (d.characterId || 'hoot_emerald') as CharacterPresetId;
+        const cleanName = (typeof d.displayName === 'string' && d.displayName ? d.displayName : 'Teman').slice(0, 32);
+        const charId = sanitizeCharacterId(d.characterId);
         const worldMode =
           d.worldMode === 'dungeon' || d.worldMode === 'academy' || d.worldMode === 'ocean'
             ? d.worldMode
@@ -1669,7 +1700,7 @@ export async function publishRoomRelayEvent(
   pkt: P2pReliableMessage,
 ): Promise<void> {
   const user = auth.currentUser;
-  if (!user || !user.emailVerified || !roomId) return;
+  if (!user || !user.emailVerified || !isValidRoomId(roomId)) return;
   if (!RELAYABLE_EVENT_KINDS.has(pkt.t)) return;
 
   const serialized = JSON.stringify(pkt);
@@ -1708,6 +1739,9 @@ export function subscribeRoomRelayEvents(
   myUid: string,
   onEvent: (fromUid: string, pkt: P2pReliableMessage) => void,
 ): Unsubscribe {
+  if (!isValidRoomId(roomId)) {
+    return () => undefined;
+  }
   const path = `${ROOMS_COLLECTION}/${roomId}/events`;
   const q = query(collection(db, path), where('roomId', '==', roomId), limit(30));
   const seen = new Set<string>();
@@ -1727,14 +1761,28 @@ export function subscribeRoomRelayEvents(
           payload?: string;
           createdAt?: unknown;
         };
-        if (!d.fromUid || d.fromUid === myUid || !d.payload) return;
+        if (
+          !d.fromUid ||
+          d.fromUid === myUid ||
+          !d.kind ||
+          !RELAYABLE_EVENT_KINDS.has(d.kind) ||
+          !d.payload ||
+          d.payload.length > 4096
+        ) {
+          return;
+        }
         const ts = getTimestampMs(d.createdAt) || now;
         if (!initialized && d.kind !== 'prog' && d.kind !== 'clock') {
           return;
         }
         try {
           const parsed = JSON.parse(d.payload) as P2pReliableMessage;
-          if (parsed && typeof parsed === 'object' && typeof parsed.t === 'string') {
+          if (
+            parsed &&
+            typeof parsed === 'object' &&
+            typeof parsed.t === 'string' &&
+            parsed.t === d.kind
+          ) {
             batch.push({ fromUid: d.fromUid, pkt: parsed, ts });
           }
         } catch {

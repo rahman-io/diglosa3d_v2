@@ -52,6 +52,7 @@ import {
   hasVerifiedIslandEntitlement,
   IslandEntitlementProof,
   normalizeAccountUid,
+  readVerifiedIslandEntitlement,
   saveVerifiedIslandEntitlement,
   verifySavePayloadIntegrity,
 } from '../utils/saveIntegrity';
@@ -1713,6 +1714,8 @@ export class RpgWorldEngine {
   private entitlementOrderId = '';
   private entitlementGateway: 'midtrans' | 'xendit' | '' = '';
   private lastLockPromptMs = 0;
+  private remoteKillLedger = new Set<string>();
+  private remoteHealCooldownByPeer = new Map<string, number>();
   private schoolTeacherRig: DiverseNpcRigResult | null = null;
   private schoolTeacherAlertMesh: THREE.Mesh | null = null;
   private villagerSchoolCutscene: {
@@ -2634,28 +2637,31 @@ export class RpgWorldEngine {
       if (!raw) return false;
       const data = JSON.parse(raw) as SavedStatePayload;
       if (!data || typeof data !== 'object') return false;
-      const integrity = verifySavePayloadIntegrity(data, this.accountUid || this.localMultiplayerUid);
+      const activeAccount = this.accountUid || this.localMultiplayerUid;
+      const integrity = verifySavePayloadIntegrity(data, activeAccount);
+      if (integrity.tampered || integrity.accountMismatch) {
+        const verifiedEnt = readVerifiedIslandEntitlement(activeAccount);
+        this.otherIslandsUnlocked = Boolean(verifiedEnt);
+        this.entitlementOrderId = verifiedEnt?.orderId || '';
+        this.entitlementGateway = verifiedEnt?.gateway || '';
+        return false;
+      }
       if (data.characterId) {
         this.localCharacterId = data.characterId;
         applyHeroAppearance(this.hero, getCharacterPreset(data.characterId).colors, data.characterId);
       }
-      this.xp = typeof data.xp === 'number' && Number.isFinite(data.xp) ? Math.max(0, data.xp) : 0;
-      this.maxHp =
-        typeof data.maxHp === 'number' && Number.isFinite(data.maxHp)
-          ? Math.max(1, Math.min(20, data.maxHp))
-          : TUNE.hpStart;
-      this.hp = Math.max(1, Math.min(this.maxHp, data.hp || this.maxHp));
-      this.diamonds =
-        typeof data.diamonds === 'number' && Number.isFinite(data.diamonds)
-          ? Math.max(0, data.diamonds)
-          : 1;
-      this.score =
-        typeof data.score === 'number' && Number.isFinite(data.score) ? Math.max(0, data.score) : 0;
-      this.maxStreak = data.maxStreak || 0;
+      const clampNum = (v: unknown, min: number, max: number, fb: number) =>
+        typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.floor(v))) : fb;
+      this.xp = clampNum(data.xp, 0, 5000000, 0);
+      this.maxHp = clampNum(data.maxHp, 1, TUNE.hpCap, TUNE.hpStart);
+      this.hp = Math.max(1, Math.min(this.maxHp, clampNum(data.hp, 1, this.maxHp, this.maxHp)));
+      this.diamonds = clampNum(data.diamonds, 0, 999999, 1);
+      this.score = clampNum(data.score, 0, 99999999, 0);
+      this.maxStreak = clampNum(data.maxStreak, 0, 10000, 0);
       const today = todayKey();
       if (data.dailyDate === today) {
         this.dailyDate = today;
-        this.dailyCount = data.dailyCount || 0;
+        this.dailyCount = clampNum(data.dailyCount, 0, 100000, 0);
       } else {
         this.dailyDate = today;
         this.dailyCount = 0;
@@ -2664,32 +2670,42 @@ export class RpgWorldEngine {
           data.weaponAmmo.ketapel = Math.min(MAX_AMMO, (data.weaponAmmo.ketapel || 0) + 6);
         }
       }
-      this.monstersDefeated = data.monstersDefeated || 0;
+      this.monstersDefeated = clampNum(data.monstersDefeated, 0, 100000, 0);
       this.wordProgress = data.wordProgress || {};
       this.wordProgressDirty = true;
-      this.activeWeapon = data.activeWeapon || 'ketapel';
-      this.ownedWeapons = new Set(data.ownedWeapons || []);
+      this.activeWeapon =
+        data.activeWeapon && data.activeWeapon in WEAPONS ? data.activeWeapon : 'ketapel';
+      this.ownedWeapons = new Set(
+        Array.isArray(data.ownedWeapons)
+          ? data.ownedWeapons.filter((w): w is WeaponId => w in WEAPONS)
+          : [],
+      );
       this.weaponAmmo = {
-        ketapel: data.weaponAmmo?.ketapel || 0,
-        kerikil: data.weaponAmmo?.kerikil || 0,
-        emas: data.weaponAmmo?.emas || 0,
-        saus: data.weaponAmmo?.saus || 0,
-        biji: data.weaponAmmo?.biji || 0,
-        kertas: data.weaponAmmo?.kertas || 0,
-        jarum: data.weaponAmmo?.jarum || 0,
-        kristal: data.weaponAmmo?.kristal || 0,
-        harpun: data.weaponAmmo?.harpun || 0,
+        ketapel: clampNum(data.weaponAmmo?.ketapel, 0, MAX_AMMO, 0),
+        kerikil: clampNum(data.weaponAmmo?.kerikil, 0, MAX_AMMO, 0),
+        emas: clampNum(data.weaponAmmo?.emas, 0, MAX_AMMO, 0),
+        saus: clampNum(data.weaponAmmo?.saus, 0, MAX_AMMO, 0),
+        biji: clampNum(data.weaponAmmo?.biji, 0, MAX_AMMO, 0),
+        kertas: clampNum(data.weaponAmmo?.kertas, 0, MAX_AMMO, 0),
+        jarum: clampNum(data.weaponAmmo?.jarum, 0, MAX_AMMO, 0),
+        kristal: clampNum(data.weaponAmmo?.kristal, 0, MAX_AMMO, 0),
+        harpun: clampNum(data.weaponAmmo?.harpun, 0, MAX_AMMO, 0),
       };
-      this.caveTorchesLeft = data.caveTorchesLeft ?? 16;
-      this.caveBlocksMined = data.caveBlocksMined ?? 0;
-      this.caveShieldBlocksLeft = data.caveShieldBlocksLeft ?? 4;
-      this.caveTntLeft = data.caveTntLeft ?? 1;
-      this.pickaxeTier = data.pickaxeTier ?? 1;
+      this.caveTorchesLeft = clampNum(data.caveTorchesLeft, 0, 99, 16);
+      this.caveBlocksMined = clampNum(data.caveBlocksMined, 0, 100000, 0);
+      this.caveShieldBlocksLeft = clampNum(data.caveShieldBlocksLeft, 0, 99, 4);
+      this.caveTntLeft = clampNum(data.caveTntLeft, 0, 99, 1);
+      this.pickaxeTier =
+        data.pickaxeTier === 2 || data.pickaxeTier === 3 ? data.pickaxeTier : 1;
       this.starterWeaponPicked = Boolean(data.starterWeaponPicked);
       this.swimSuitPicked = Boolean(data.swimSuitPicked);
-      this.ownedRelics = new Set(data.ownedRelics || []);
+      this.ownedRelics = new Set(
+        Array.isArray(data.ownedRelics)
+          ? data.ownedRelics.filter((r): r is RelicId => r in RELICS)
+          : [],
+      );
       const allowZone = (z: ZoneId) =>
-        integrity.verifiedUnlock || ((!integrity.tampered && !integrity.accountMismatch) && z === 'desa_sapaan') || z === 'desa_sapaan';
+        integrity.verifiedUnlock || z === 'desa_sapaan';
       const filterZoneList = (list?: ZoneId[]) =>
         Array.isArray(list) ? list.filter((z) => z in ZONE_INFO && allowZone(z)) : [];
       this.ribbons = new Set(filterZoneList(data.ribbons));
@@ -2719,40 +2735,61 @@ export class RpgWorldEngine {
         gua_portal: integrity.verifiedUnlock && Array.isArray(rawDoors.gua_portal) ? [...rawDoors.gua_portal] : [],
       };
       this.areaDeals = data.areaDeals || {};
-      this.ieltsScores = data.ieltsScores || {
-        listening: 0,
-        reading: 0,
-        writing: 0,
-        speaking: 0,
-        full: 0,
-      };
+      this.ieltsScores = integrity.verifiedUnlock && data.ieltsScores
+        ? {
+            listening: clampNum(data.ieltsScores.listening, 0, 100, 0),
+            reading: clampNum(data.ieltsScores.reading, 0, 100, 0),
+            writing: clampNum(data.ieltsScores.writing, 0, 100, 0),
+            speaking: clampNum(data.ieltsScores.speaking, 0, 100, 0),
+            full: clampNum(data.ieltsScores.full, 0, 100, 0),
+          }
+        : {
+            listening: 0,
+            reading: 0,
+            writing: 0,
+            speaking: 0,
+            full: 0,
+          };
       this.ieltsCleared = integrity.verifiedUnlock ? Boolean(data.ieltsCleared) : false;
       if (data.settings) {
         this.settings = { ...this.settings, ...data.settings };
+        if (IELTS_TEMPORARILY_LOCKED) {
+          this.settings.storyLocked = true;
+        }
         this.applyGraphicsQuality();
       }
       this.introDone = Boolean(data.introDone);
       this.caveIntrosSeen = new Set(filterZoneList(data.caveIntrosSeen));
       this.caveDoorGuideSeenZones = new Set(filterZoneList(data.caveDoorGuideSeenZones));
       this.prisonPleaSeenZones = new Set(filterZoneList(data.prisonPleaSeenZones));
-      this.prisonPleaSeenCells = new Set(data.prisonPleaSeenCells || []);
-      this.unlockedPrisonCells = new Set(data.unlockedPrisonCells || []);
+      this.prisonPleaSeenCells = new Set(
+        (data.prisonPleaSeenCells || []).filter((id) =>
+          integrity.verifiedUnlock || String(id).startsWith('desa_sapaan'),
+        ),
+      );
+      this.unlockedPrisonCells = new Set(
+        (data.unlockedPrisonCells || []).filter((id) =>
+          integrity.verifiedUnlock || String(id).startsWith('desa_sapaan'),
+        ),
+      );
       this.defeatedBossZones = new Set(filterZoneList(data.defeatedBossZones));
       this.zoneCaveProgress = data.zoneCaveProgress ? { ...data.zoneCaveProgress } : {};
       this.zoneCaveDetails = data.zoneCaveDetails ? { ...data.zoneCaveDetails } : {};
       this.defeatedAcademyEnemyIds = new Set(
         integrity.verifiedUnlock ? data.defeatedAcademyEnemyIds || [] : [],
       );
-      this.oceanGear = new Set(data.oceanGear || []);
-      this.oceanMaterials = {
-        pearl: data.oceanMaterials?.pearl || 0,
-        fiber: data.oceanMaterials?.fiber || 0,
-        calcium: data.oceanMaterials?.calcium || 0,
-        shell: data.oceanMaterials?.shell || 0,
-        food: data.oceanMaterials?.food || 0,
-      };
-      this.discoveredBiota = new Set(data.discoveredBiota || []);
-      this.openedOceanChests = new Set(data.oceanOpenedChests || []);
+      this.oceanGear = new Set(integrity.verifiedUnlock ? data.oceanGear || [] : []);
+      this.oceanMaterials = integrity.verifiedUnlock
+        ? {
+            pearl: clampNum(data.oceanMaterials?.pearl, 0, 9999, 0),
+            fiber: clampNum(data.oceanMaterials?.fiber, 0, 9999, 0),
+            calcium: clampNum(data.oceanMaterials?.calcium, 0, 9999, 0),
+            shell: clampNum(data.oceanMaterials?.shell, 0, 9999, 0),
+            food: clampNum(data.oceanMaterials?.food, 0, 9999, 0),
+          }
+        : { pearl: 0, fiber: 0, calcium: 0, shell: 0, food: 0 };
+      this.discoveredBiota = new Set(integrity.verifiedUnlock ? data.discoveredBiota || [] : []);
+      this.openedOceanChests = new Set(integrity.verifiedUnlock ? data.oceanOpenedChests || [] : []);
       this.worldTimeTick =
         typeof data.worldTimeTick === 'number' && Number.isFinite(data.worldTimeTick)
           ? ((data.worldTimeTick % TICKS_PER_DAY) + TICKS_PER_DAY) % TICKS_PER_DAY
@@ -2763,11 +2800,15 @@ export class RpgWorldEngine {
 
       this.otherIslandsUnlocked = integrity.verifiedUnlock;
       if (integrity.verifiedUnlock) {
-        this.entitlementOrderId = typeof data.entitlementOrderId === 'string' ? data.entitlementOrderId : '';
+        const verifiedEnt = readVerifiedIslandEntitlement(activeAccount);
+        this.entitlementOrderId =
+          (typeof data.entitlementOrderId === 'string' && data.entitlementOrderId) ||
+          verifiedEnt?.orderId ||
+          '';
         this.entitlementGateway =
           data.entitlementGateway === 'midtrans' || data.entitlementGateway === 'xendit'
             ? data.entitlementGateway
-            : '';
+            : verifiedEnt?.gateway || '';
       } else {
         this.entitlementOrderId = '';
         this.entitlementGateway = '';
@@ -3520,14 +3561,37 @@ export class RpgWorldEngine {
     this.pushHud(true);
   }
 
+  public canAccessZone(zoneId?: ZoneId | null): boolean {
+    return !zoneId || zoneId === 'desa_sapaan' || this.otherIslandsUnlocked;
+  }
+
+  private isLockedOverworldTarget(
+    zoneId: ZoneId | undefined,
+    x: number,
+    z: number,
+    isSky = false,
+  ): boolean {
+    if (this.otherIslandsUnlocked || this.worldMode !== 'overworld') return false;
+    if (zoneId && zoneId !== 'desa_sapaan') return true;
+    return isSky ? !isAllowedStarterFlightPos(x, z) : !isAllowedStarterWorldPos(x, z);
+  }
+
   public unlockOtherIslands(proof?: IslandEntitlementProof): void {
+    const uid = this.accountUid || this.localMultiplayerUid;
+    const saved = saveVerifiedIslandEntitlement(uid, proof);
+    if (!saved || !proof) {
+      soundEngine.playNo();
+      this.showBanner(
+        '❌ Pembukaan pulau ditolak karena bukti verifikasi pembayaran tidak lengkap atau akun belum login.',
+        4.4,
+      );
+      this.pushHud(true);
+      return;
+    }
     this.otherIslandsUnlocked = true;
     this.schoolGuideActive = false;
-    if (proof?.orderId) {
-      this.entitlementOrderId = proof.orderId;
-      this.entitlementGateway = proof.gateway;
-    }
-    saveVerifiedIslandEntitlement(this.accountUid || this.localMultiplayerUid, proof);
+    this.entitlementOrderId = proof.orderId.trim();
+    this.entitlementGateway = proof.gateway;
     if (this.pendingUnlockedGuideZone) {
       this.activeMissionGuideZone = this.pendingUnlockedGuideZone;
       this.pendingUnlockedGuideZone = null;
@@ -5734,15 +5798,52 @@ export class RpgWorldEngine {
     const clean = typeof uid === 'string' ? uid.trim().slice(0, 128) : '';
     if (clean === this.accountUid) return;
     this.accountUid = clean;
+    const ent = clean ? readVerifiedIslandEntitlement(clean) : null;
+    this.otherIslandsUnlocked = Boolean(ent);
+    this.entitlementOrderId = ent?.orderId || '';
+    this.entitlementGateway = ent?.gateway || '';
+
     if (this.phase === 'title') {
       const savedOk = this.loadProgress();
       this.hasSave = savedOk;
       if (savedOk) {
         this.initDefaultQuests();
+      } else {
+        this.xp = 0;
+        this.diamonds = 1;
+        this.score = 0;
+        this.monstersDefeated = 0;
+        this.ownedWeapons.clear();
+        this.ownedRelics.clear();
+        this.ribbons.clear();
+        this.liberatedZones.clear();
+        this.captiveRescuedZones.clear();
+        this.guardianReunitedZones.clear();
+        this.areaTrophies.clear();
+        this.defeatedBossZones.clear();
+        this.activeMissionGuideZone = null;
+        this.pendingUnlockedGuideZone = null;
       }
       this.pushHud(true);
-    } else if (!this.otherIslandsUnlocked && hasVerifiedIslandEntitlement(clean)) {
-      this.otherIslandsUnlocked = true;
+    } else {
+      if (!this.otherIslandsUnlocked) {
+        this.activeMissionGuideZone = null;
+        this.pendingUnlockedGuideZone = null;
+        if (this.worldMode === 'ocean' || this.worldMode === 'academy') {
+          this.exitDungeon();
+        } else if (
+          this.worldMode === 'dungeon' &&
+          this.dungeonState &&
+          this.dungeonState.zoneId !== 'desa_sapaan'
+        ) {
+          this.exitDungeon();
+        } else if (
+          this.worldMode === 'overworld' &&
+          !isAllowedStarterWorldPos(this.heroPos.x, this.heroPos.z)
+        ) {
+          this.teleportToZone('desa_sapaan');
+        }
+      }
       this.pushHud(true);
     }
   }
@@ -5767,6 +5868,8 @@ export class RpgWorldEngine {
       this.departingPeerEffects = [];
       this.peerMonsterTargets.clear();
       this.monsterDamageContributors.clear();
+      this.remoteKillLedger.clear();
+      this.remoteHealCooldownByPeer.clear();
       this.nearbyInjuredPeer = null;
       this.allyHelpCooldown = 0;
       this.isMultiplayerHost = true;
@@ -6081,9 +6184,21 @@ export class RpgWorldEngine {
   private spawnSyncedSurfaceMonster(snap: SyncMonsterSnapshot): RoamingMonster {
     const mType: MonsterType = snap.tp in MONSTER_SPECS ? snap.tp : 'thorn_goblin';
     const spec = MONSTER_SPECS[mType];
+    const safeZone: ZoneId = snap.zn in ZONE_INFO ? snap.zn : 'desa_sapaan';
+    const sx = Number.isFinite(snap.x) ? THREE.MathUtils.clamp(snap.x, -450, 450) : 0;
+    const sy = Number.isFinite(snap.y) ? THREE.MathUtils.clamp(snap.y, -40, 150) : 2.6;
+    const sz = Number.isFinite(snap.z) ? THREE.MathUtils.clamp(snap.z, -450, 450) : 118;
+    const shx = Number.isFinite(snap.hx) ? THREE.MathUtils.clamp(snap.hx, -450, 450) : sx;
+    const shz = Number.isFinite(snap.hz) ? THREE.MathUtils.clamp(snap.hz, -450, 450) : sz;
+    const syaw = Number.isFinite(snap.yaw) ? snap.yaw : 0;
+    const safeMhp = THREE.MathUtils.clamp(Math.floor(Number(snap.mhp) || 4), 1, 200);
+    const safeHp = THREE.MathUtils.clamp(Math.floor(Number(snap.hp) || safeMhp), 0, safeMhp);
+    const safeRxp = THREE.MathUtils.clamp(Math.floor(Number(snap.rxp) || spec.rewardXp), 0, 500);
+    const safeRdm = THREE.MathUtils.clamp(Math.floor(Number(snap.rdm) || spec.rewardDiamonds || 1), 0, 10);
+    const safeRsc = THREE.MathUtils.clamp(Math.floor(Number(snap.rsc) || spec.rewardScore), 0, 5000);
     const mesh = createMonsterMesh(mType, this.palette);
-    mesh.position.set(snap.x, snap.y, snap.z);
-    mesh.rotation.y = snap.yaw;
+    mesh.position.set(sx, sy, sz);
+    mesh.rotation.y = syaw;
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.85 * spec.baseScale, 1.15 * spec.baseScale, 20),
       new THREE.MeshBasicMaterial({
@@ -6098,45 +6213,45 @@ export class RpgWorldEngine {
     mesh.add(ring);
     mesh.userData.combatRing = ring;
     mesh.userData.monsterId = snap.id;
-    mesh.visible = snap.al;
+    mesh.visible = Boolean(snap.al);
     this.overworldGroup.add(mesh);
     if (snap.al) {
       this.overworldClickables.push(mesh);
     }
     this.peerMonsterTargets.set(snap.id, {
-      x: snap.x,
-      y: snap.y,
-      z: snap.z,
-      yaw: snap.yaw,
-      aggroActive: snap.agg,
+      x: sx,
+      y: sy,
+      z: sz,
+      yaw: syaw,
+      aggroActive: Boolean(snap.agg),
     });
     return {
-      id: snap.id,
+      id: String(snap.id).slice(0, 80),
       type: mType,
-      name: snap.nm || spec.name,
-      zoneId: snap.zn,
-      homeX: snap.hx,
-      homeZ: snap.hz,
-      x: snap.x,
-      y: snap.y,
-      z: snap.z,
+      name: (typeof snap.nm === 'string' && snap.nm ? snap.nm : spec.name).slice(0, 48),
+      zoneId: safeZone,
+      homeX: shx,
+      homeZ: shz,
+      x: sx,
+      y: sy,
+      z: sz,
       maxHp: spec.quizHp,
-      mobHp: snap.hp,
-      maxMobHp: snap.mhp,
-      stanceHp: !snap.cmb ? (snap.shp ?? spec.stanceHp) : undefined,
-      rewardXp: snap.rxp,
-      rewardDiamonds: snap.rdm,
-      rewardScore: snap.rsc,
-      combatOnly: snap.cmb,
-      isNightMonster: snap.ngt,
-      wordIds: snap.wids,
-      aggroActive: snap.agg,
+      mobHp: safeHp,
+      maxMobHp: safeMhp,
+      stanceHp: !snap.cmb ? (typeof snap.shp === 'number' ? THREE.MathUtils.clamp(Math.floor(snap.shp), 1, 20) : spec.stanceHp) : undefined,
+      rewardXp: safeRxp,
+      rewardDiamonds: safeRdm,
+      rewardScore: safeRsc,
+      combatOnly: Boolean(snap.cmb),
+      isNightMonster: Boolean(snap.ngt),
+      wordIds: Array.isArray(snap.wids) ? snap.wids.slice(0, 20) : undefined,
+      aggroActive: Boolean(snap.agg),
       attackCooldown: 1.0,
       windupTimer: -1,
       lungeTimer: 0,
       hitFlashTimer: 0,
       mesh,
-      alive: snap.al,
+      alive: Boolean(snap.al),
       respawnTimer: 0,
       patrolPhase: Math.random() * Math.PI * 2,
       angryTimer: 0,
@@ -6302,23 +6417,37 @@ export class RpgWorldEngine {
       this.localMultiplayerUid = localUid;
     }
     const myUid = this.localMultiplayerUid || localUid || 'local';
-    if (!fromUid || fromUid === myUid) return;
+    if (!this.multiplayerActive || !fromUid || fromUid === myUid) return;
+    const isHostSender = Boolean(this.multiplayerHostUid && fromUid === this.multiplayerHostUid);
 
     if (pkt.t === 'wsync') {
-      if (this.multiplayerHostUid && fromUid !== this.multiplayerHostUid) return;
+      if (this.multiplayerHostUid && !isHostSender) return;
       if (this.isWorldAuthority() && !this.isAwaitingRejoinSync()) return;
       this.awaitingRejoinWorldSync = false;
       this.rejoinSyncDeadlineMs = 0;
-      this.dayCount = Number.isFinite(pkt.day) ? Math.max(1, Math.floor(pkt.day)) : 1;
-      this.worldTimeTick = Number.isFinite(pkt.tick) ? pkt.tick : 600;
-      this.surfaceWaveMode = pkt.mode;
-      this.lastOverworldDayPhase = this.getDayPhaseForTick(pkt.tick);
-      this.nightWaveTotal = pkt.wtot;
-      this.missionWaveSeed = pkt.ws ?? this.missionWaveSeed;
-      this.missionWaveCount = pkt.wc ?? pkt.wtot;
+      const safeDay = Number.isFinite(pkt.day) ? THREE.MathUtils.clamp(Math.floor(pkt.day), 1, 9999) : 1;
+      const safeTick = Number.isFinite(pkt.tick)
+        ? ((Math.floor(pkt.tick) % TICKS_PER_DAY) + TICKS_PER_DAY) % TICKS_PER_DAY
+        : 600;
+      const safeWtot = Number.isFinite(pkt.wtot) ? THREE.MathUtils.clamp(Math.floor(pkt.wtot), 0, 120) : 0;
+      const safeWc =
+        typeof pkt.wc === 'number' && Number.isFinite(pkt.wc)
+          ? THREE.MathUtils.clamp(Math.floor(pkt.wc), 0, 120)
+          : safeWtot;
+      const safeWs =
+        typeof pkt.ws === 'number' && Number.isFinite(pkt.ws)
+          ? THREE.MathUtils.clamp(Math.floor(pkt.ws), 0, 999999999)
+          : this.missionWaveSeed;
+      this.dayCount = safeDay;
+      this.worldTimeTick = safeTick;
+      this.surfaceWaveMode = pkt.mode === 'day' ? 'day' : 'night';
+      this.lastOverworldDayPhase = this.getDayPhaseForTick(safeTick);
+      this.nightWaveTotal = safeWtot;
+      this.missionWaveSeed = safeWs;
+      this.missionWaveCount = safeWc;
       this.missionWaveCompleted = Boolean(pkt.wcmp);
-      if (pkt.sq) {
-        this.currentSquadName = pkt.sq;
+      if (typeof pkt.sq === 'string' && pkt.sq.trim()) {
+        this.currentSquadName = pkt.sq.trim().slice(0, 32);
       }
       if (this.missionWaveSeed > 0 && this.missionWaveCount >= 20) {
         this.missionWaveSummary = generateRandomSurfaceWave(
@@ -6326,11 +6455,14 @@ export class RpgWorldEngine {
           this.missionWaveCount,
         ).summary;
       }
-      this.nightMonsterSeq = Math.max(this.nightMonsterSeq, pkt.nseq);
-      if (pkt.mode === 'night') {
-        this.nightWaveDaySpawned = pkt.day;
+      this.nightMonsterSeq = Math.max(
+        this.nightMonsterSeq,
+        Number.isFinite(pkt.nseq) ? THREE.MathUtils.clamp(Math.floor(pkt.nseq), 0, 100000) : 0,
+      );
+      if (this.surfaceWaveMode === 'night') {
+        this.nightWaveDaySpawned = safeDay;
       } else {
-        this.dayWaveDaySpawned = pkt.day;
+        this.dayWaveDaySpawned = safeDay;
       }
 
       const incomingSurface = pkt.m.filter((snap) => !snap.sea && !snap.sky);
@@ -6340,8 +6472,8 @@ export class RpgWorldEngine {
 
       if (!sameWave) {
         this.clearOverworldNightMonsters();
-        this.nightWaveTotal = pkt.wtot;
-        this.missionWaveCount = pkt.wc ?? pkt.wtot;
+        this.nightWaveTotal = safeWtot;
+        this.missionWaveCount = safeWc;
         for (const snap of incomingSurface) {
           this.monsters.push(this.spawnSyncedSurfaceMonster(snap));
         }
@@ -6355,20 +6487,20 @@ export class RpgWorldEngine {
         for (const snap of incomingSurface) {
           const m = this.monsters.find((item) => item.id === snap.id);
           if (!m) continue;
-          m.mobHp = snap.hp;
-          m.alive = snap.al;
-          m.aggroActive = snap.agg;
-          m.mesh.visible = snap.al;
+          m.mobHp = Number.isFinite(snap.hp) ? THREE.MathUtils.clamp(Math.floor(snap.hp), 0, 200) : m.mobHp;
+          m.alive = Boolean(snap.al);
+          m.aggroActive = Boolean(snap.agg);
+          m.mesh.visible = Boolean(snap.al);
           if (!snap.al) {
             const clickIdx = this.overworldClickables.indexOf(m.mesh);
             if (clickIdx >= 0) this.overworldClickables.splice(clickIdx, 1);
           }
           this.peerMonsterTargets.set(snap.id, {
-            x: snap.x,
-            y: snap.y,
-            z: snap.z,
-            yaw: snap.yaw,
-            aggroActive: snap.agg,
+            x: Number.isFinite(snap.x) ? THREE.MathUtils.clamp(snap.x, -450, 450) : m.x,
+            y: Number.isFinite(snap.y) ? THREE.MathUtils.clamp(snap.y, -40, 150) : (m.y ?? 0),
+            z: Number.isFinite(snap.z) ? THREE.MathUtils.clamp(snap.z, -450, 450) : m.z,
+            yaw: Number.isFinite(snap.yaw) ? snap.yaw : 0,
+            aggroActive: Boolean(snap.agg),
           });
         }
       }
@@ -6377,16 +6509,16 @@ export class RpgWorldEngine {
         if (!snap.sea && !snap.sky) continue;
         const m = this.findOverworldMonsterById(snap.id);
         if (!m) continue;
-        m.mobHp = snap.hp;
-        m.alive = snap.al;
-        m.aggroActive = snap.agg;
-        m.mesh.visible = snap.al;
+        m.mobHp = Number.isFinite(snap.hp) ? THREE.MathUtils.clamp(Math.floor(snap.hp), 0, 200) : m.mobHp;
+        m.alive = Boolean(snap.al);
+        m.aggroActive = Boolean(snap.agg);
+        m.mesh.visible = Boolean(snap.al);
         this.peerMonsterTargets.set(snap.id, {
-          x: snap.x,
-          y: snap.y,
-          z: snap.z,
-          yaw: snap.yaw,
-          aggroActive: snap.agg,
+          x: Number.isFinite(snap.x) ? THREE.MathUtils.clamp(snap.x, -450, 450) : m.x,
+          y: Number.isFinite(snap.y) ? THREE.MathUtils.clamp(snap.y, -40, 150) : (m.y ?? 0),
+          z: Number.isFinite(snap.z) ? THREE.MathUtils.clamp(snap.z, -450, 450) : m.z,
+          yaw: Number.isFinite(snap.yaw) ? snap.yaw : 0,
+          aggroActive: Boolean(snap.agg),
         });
       }
 
@@ -6394,13 +6526,13 @@ export class RpgWorldEngine {
         for (const sSnap of pkt.s) {
           const s = this.shooters.find((item) => item.id === sSnap.id);
           if (s) {
-            s.hp = sSnap.hp;
-            s.alive = sSnap.al;
-            s.mesh.visible = sSnap.al;
+            s.hp = Number.isFinite(sSnap.hp) ? THREE.MathUtils.clamp(Math.floor(sSnap.hp), 0, 100) : s.hp;
+            s.alive = Boolean(sSnap.al);
+            s.mesh.visible = Boolean(sSnap.al);
             this.peerMonsterTargets.set(`sh_${sSnap.id}`, {
-              x: sSnap.x,
-              y: getArchipelagoGroundY(sSnap.x, sSnap.z),
-              z: sSnap.z,
+              x: Number.isFinite(sSnap.x) ? THREE.MathUtils.clamp(sSnap.x, -450, 450) : s.x,
+              y: getArchipelagoGroundY(s.x, s.z),
+              z: Number.isFinite(sSnap.z) ? THREE.MathUtils.clamp(sSnap.z, -450, 450) : s.z,
               yaw: s.mesh.rotation.y,
             });
           }
@@ -6414,24 +6546,24 @@ export class RpgWorldEngine {
     }
 
     if (pkt.t === 'msync') {
-      if (this.multiplayerHostUid && fromUid !== this.multiplayerHostUid) return;
+      if (this.multiplayerHostUid && !isHostSender) return;
       if (this.isWorldAuthority()) return;
       for (const snap of pkt.m) {
         if (!Number.isFinite(snap.x) || !Number.isFinite(snap.y) || !Number.isFinite(snap.z)) continue;
         this.peerMonsterTargets.set(snap.id, {
-          x: snap.x,
-          y: snap.y,
-          z: snap.z,
+          x: THREE.MathUtils.clamp(snap.x, -450, 450),
+          y: THREE.MathUtils.clamp(snap.y, -40, 150),
+          z: THREE.MathUtils.clamp(snap.z, -450, 450),
           yaw: Number.isFinite(snap.yaw) ? snap.yaw : 0,
-          aggroActive: snap.agg,
+          aggroActive: Boolean(snap.agg),
         });
         const m = this.findOverworldMonsterById(snap.id);
         if (m) {
           m.mobHp = Number.isFinite(snap.hp) ? Math.max(0, Math.min(200, snap.hp)) : m.mobHp;
-          m.aggroActive = snap.agg;
+          m.aggroActive = Boolean(snap.agg);
           if (m.alive !== snap.al) {
-            m.alive = snap.al;
-            m.mesh.visible = snap.al;
+            m.alive = Boolean(snap.al);
+            m.mesh.visible = Boolean(snap.al);
             if (!snap.al && !m.isSeaMonster && !m.isSkyMonster) {
               const clickIdx = this.overworldClickables.indexOf(m.mesh);
               if (clickIdx >= 0) this.overworldClickables.splice(clickIdx, 1);
@@ -6443,16 +6575,16 @@ export class RpgWorldEngine {
         for (const sSnap of pkt.s) {
           if (!Number.isFinite(sSnap.x) || !Number.isFinite(sSnap.z)) continue;
           this.peerMonsterTargets.set(`sh_${sSnap.id}`, {
-            x: sSnap.x,
+            x: THREE.MathUtils.clamp(sSnap.x, -450, 450),
             y: getArchipelagoGroundY(sSnap.x, sSnap.z),
-            z: sSnap.z,
+            z: THREE.MathUtils.clamp(sSnap.z, -450, 450),
             yaw: 0,
           });
           const s = this.shooters.find((item) => item.id === sSnap.id);
           if (s) {
             s.hp = Number.isFinite(sSnap.hp) ? Math.max(0, Math.min(100, sSnap.hp)) : s.hp;
-            s.alive = sSnap.al;
-            s.mesh.visible = sSnap.al;
+            s.alive = Boolean(sSnap.al);
+            s.mesh.visible = Boolean(sSnap.al);
           }
         }
       }
@@ -6461,6 +6593,7 @@ export class RpgWorldEngine {
 
     if (pkt.t === 'm_hit') {
       if (!this.isWorldAuthority()) return;
+      if (this.remotePeers.size > 0 && !this.remotePeers.has(fromUid)) return;
       const safeDmg = THREE.MathUtils.clamp(
         typeof pkt.dmg === 'number' && Number.isFinite(pkt.dmg) ? pkt.dmg : 1,
         1,
@@ -6471,7 +6604,7 @@ export class RpgWorldEngine {
       if (pkt.isSh) {
         const s = this.shooters.find((item) => item.id === pkt.id);
         if (!s || !s.alive) return;
-        if (!this.otherIslandsUnlocked && s.zoneId !== 'desa_sapaan') return;
+        if (this.isLockedOverworldTarget(s.zoneId, s.x, s.z)) return;
         let contribs = this.monsterDamageContributors.get(`sh_${s.id}`);
         if (!contribs) {
           contribs = new Set();
@@ -6498,6 +6631,7 @@ export class RpgWorldEngine {
             assists,
             isSh: true,
             md: 'overworld',
+            zn: s.zoneId,
           });
           if (assists.includes(myUid)) {
             this.localMabarStats.assists += 1;
@@ -6512,7 +6646,7 @@ export class RpgWorldEngine {
 
       const m = this.findOverworldMonsterById(pkt.id);
       if (!m || !m.alive) return;
-      if (!this.otherIslandsUnlocked && m.zoneId !== 'desa_sapaan') return;
+      if (this.isLockedOverworldTarget(m.zoneId, m.x, m.z, Boolean(m.isSkyMonster))) return;
       let contribs = this.monsterDamageContributors.get(m.id);
       if (!contribs) {
         contribs = new Set();
@@ -6565,19 +6699,22 @@ export class RpgWorldEngine {
     }
 
     if (pkt.t === 'm_kill') {
-      if (this.multiplayerHostUid && fromUid !== this.multiplayerHostUid) return;
+      if (this.multiplayerHostUid && !isHostSender) return;
+      const safeAssists = Array.isArray(pkt.assists) ? pkt.assists : [];
+      const killKey = `${pkt.isSh ? 'sh_' : 'm_'}${pkt.id}`;
       if (pkt.isSh) {
         const s = this.shooters.find((item) => item.id === pkt.id);
-        if (s) {
-          const lockedShooter = !this.otherIslandsUnlocked && s.zoneId !== 'desa_sapaan';
-          s.alive = false;
-          s.mesh.visible = false;
-          s.respawnTimer = 0;
-          this.peerMonsterTargets.delete(`sh_${s.id}`);
-          this.monsterDamageContributors.delete(`sh_${s.id}`);
-          if (lockedShooter) return;
-          this.spawnBurst(s.x, getArchipelagoGroundY(s.x, s.z) + 1.5, s.z, 0xfbbf24, 20);
-        }
+        if (!s || !s.alive) return;
+        const lockedShooter = this.isLockedOverworldTarget(s.zoneId, s.x, s.z);
+        s.alive = false;
+        s.mesh.visible = false;
+        s.respawnTimer = 0;
+        this.peerMonsterTargets.delete(`sh_${s.id}`);
+        this.monsterDamageContributors.delete(`sh_${s.id}`);
+        if (lockedShooter) return;
+        if (this.remoteKillLedger.has(killKey)) return;
+        this.remoteKillLedger.add(killKey);
+        this.spawnBurst(s.x, getArchipelagoGroundY(s.x, s.z) + 1.5, s.z, 0xfbbf24, 20);
         if (pkt.killerUid === myUid) {
           this.monstersDefeated += 1;
           this.localMabarStats.kills += 1;
@@ -6586,24 +6723,35 @@ export class RpgWorldEngine {
           soundEngine.playBoom();
           this.triggerHitMarker(true);
           this.showBanner('Penembak Kalah! +5 XP', 2.4);
-        } else if (pkt.assists.includes(myUid)) {
+        } else if (safeAssists.includes(myUid)) {
           this.localMabarStats.assists += 1;
           this.gainXp(5);
           this.addScore(60);
-          this.showBanner(`🤝 Assist Penembak bersama ${pkt.killerName}!`, 2.2);
+          this.showBanner(`🤝 Assist Penembak bersama ${String(pkt.killerName || 'Rekan Tim').slice(0, 32)}!`, 2.2);
         }
         this.pushHud(true);
         return;
       }
 
       const m = this.findOverworldMonsterById(pkt.id);
-      if (m) {
-        if (!this.otherIslandsUnlocked && m.zoneId !== 'desa_sapaan') {
-          this.applyMonsterDefeatedLockedVisualOnly(m);
-          return;
-        }
-        this.applyMonsterDefeatedRemotely(m, pkt.killerUid, pkt.killerName, pkt.assists, pkt.isQuiz);
+      if (!m || !m.alive) return;
+      if (this.isLockedOverworldTarget(m.zoneId, m.x, m.z, Boolean(m.isSkyMonster))) {
+        this.applyMonsterDefeatedLockedVisualOnly(m);
+        return;
       }
+      if (!m.isSeaMonster && !m.isSkyMonster && this.remoteKillLedger.has(killKey)) {
+        return;
+      }
+      if (!m.isSeaMonster && !m.isSkyMonster) {
+        this.remoteKillLedger.add(killKey);
+      }
+      this.applyMonsterDefeatedRemotely(
+        m,
+        pkt.killerUid,
+        String(pkt.killerName || 'Rekan Tim').slice(0, 32),
+        safeAssists,
+        pkt.isQuiz,
+      );
       return;
     }
 
@@ -6615,7 +6763,11 @@ export class RpgWorldEngine {
         !Number.isFinite(pkt.z) ||
         !Number.isFinite(pkt.vx) ||
         !Number.isFinite(pkt.vy) ||
-        !Number.isFinite(pkt.vz)
+        !Number.isFinite(pkt.vz) ||
+        Math.abs(pkt.x) > 500 ||
+        Math.abs(pkt.y) > 300 ||
+        Math.abs(pkt.z) > 500 ||
+        Math.hypot(pkt.vx, pkt.vy, pkt.vz) > 220
       ) {
         return;
       }
@@ -6644,6 +6796,11 @@ export class RpgWorldEngine {
 
     if (pkt.t === 'heal') {
       if (pkt.toUid !== myUid) return;
+      if (this.remotePeers.size > 0 && !this.remotePeers.has(fromUid)) return;
+      const nowMs = Date.now();
+      const lastHealMs = this.remoteHealCooldownByPeer.get(fromUid) ?? 0;
+      if (nowMs - lastHealMs < 10_000) return;
+      this.remoteHealCooldownByPeer.set(fromUid, nowMs);
       const safeAmt =
         typeof pkt.amt === 'number' && Number.isFinite(pkt.amt)
           ? THREE.MathUtils.clamp(Math.floor(pkt.amt), 1, 2)
@@ -6653,25 +6810,27 @@ export class RpgWorldEngine {
       }
       soundEngine.playPick();
       this.spawnBurst(this.heroPos.x, this.heroPos.y + 1.8, this.heroPos.z, 0x34d399, 20);
-      this.showBanner(`❤️ ${pkt.fromName} membantumu pulih (+${safeAmt} ❤️)!`, 3.2);
+      this.showBanner(`❤️ ${String(pkt.fromName || 'Rekan Tim').slice(0, 32)} membantumu pulih (+${safeAmt} ❤️)!`, 3.2);
       this.pushHud(true);
       return;
     }
 
     if (pkt.t === 'prog') {
-      if (this.multiplayerHostUid && fromUid !== this.multiplayerHostUid) return;
+      if (this.multiplayerHostUid && !isHostSender) return;
       this.applyProgressSync(pkt.lz, pkt.dbz, pkt.dc);
       return;
     }
 
     if (pkt.t === 'clock') {
-      if (this.multiplayerHostUid && fromUid !== this.multiplayerHostUid) return;
+      if (this.multiplayerHostUid && !isHostSender) return;
       if (this.isWorldAuthority()) return;
-      this.dayCount = Number.isFinite(pkt.day) ? Math.max(1, Math.floor(pkt.day)) : this.dayCount;
-      this.worldTimeTick = Number.isFinite(pkt.tick) ? pkt.tick : this.worldTimeTick;
-      this.surfaceWaveMode = pkt.mode;
+      this.dayCount = Number.isFinite(pkt.day) ? THREE.MathUtils.clamp(Math.floor(pkt.day), 1, 9999) : this.dayCount;
+      this.worldTimeTick = Number.isFinite(pkt.tick)
+        ? ((Math.floor(pkt.tick) % TICKS_PER_DAY) + TICKS_PER_DAY) % TICKS_PER_DAY
+        : this.worldTimeTick;
+      this.surfaceWaveMode = pkt.mode === 'day' ? 'day' : 'night';
       this.lastOverworldDayPhase = this.getDayPhaseForTick(this.worldTimeTick);
-      this.nightWaveTotal = Number.isFinite(pkt.wtot) ? Math.max(0, Math.floor(pkt.wtot)) : this.nightWaveTotal;
+      this.nightWaveTotal = Number.isFinite(pkt.wtot) ? THREE.MathUtils.clamp(Math.floor(pkt.wtot), 0, 120) : this.nightWaveTotal;
       if (pkt.wcmp) {
         this.missionWaveCompleted = true;
       }
@@ -6681,7 +6840,12 @@ export class RpgWorldEngine {
     }
 
     if (pkt.t === 'wreq') {
-      if (this.multiplayerActive && this.phase === 'playing' && !this.isAwaitingRejoinSync()) {
+      if (
+        this.multiplayerActive &&
+        this.isWorldAuthority() &&
+        this.phase === 'playing' &&
+        !this.isAwaitingRejoinSync()
+      ) {
         this.emitMultiplayerPacket(this.buildWorldSyncPacket(), fromUid);
       }
     }
@@ -6977,9 +7141,12 @@ export class RpgWorldEngine {
     this.hutanSatwaRefugeeResting = false;
     this.activeMissionGuideZone = null;
     this.pendingUnlockedGuideZone = null;
-    this.otherIslandsUnlocked = hasVerifiedIslandEntitlement(
-      this.accountUid || this.localMultiplayerUid,
-    );
+    const ent = readVerifiedIslandEntitlement(this.accountUid || this.localMultiplayerUid);
+    this.otherIslandsUnlocked = Boolean(ent);
+    this.entitlementOrderId = ent?.orderId || '';
+    this.entitlementGateway = ent?.gateway || '';
+    this.remoteKillLedger.clear();
+    this.remoteHealCooldownByPeer.clear();
     this.schoolGuideActive = false;
     this.lastLockPromptMs = 0;
     this.clearVillagerSchoolCutscene();
@@ -11910,7 +12077,7 @@ export class RpgWorldEngine {
     const zId = this.storyDialog?.zoneId;
     this.storyDialog = null;
     this.phase = 'playing';
-    if (returnToZone && zId) {
+    if (returnToZone && zId && this.canAccessZone(zId)) {
       this.enterZoneDungeon(zId, false);
     } else {
       this.pushHud(true);
@@ -14332,6 +14499,9 @@ export class RpgWorldEngine {
     const prevDiff = this.settings.difficulty;
     const prevFx = this.settings.fxLevel;
     this.settings = { ...this.settings, ...partial };
+    if (IELTS_TEMPORARILY_LOCKED) {
+      this.settings.storyLocked = true;
+    }
     if (partial.fxLevel && partial.fxLevel !== prevFx) {
       this.applyGraphicsQuality();
     }
@@ -14719,6 +14889,13 @@ export class RpgWorldEngine {
     const waterSpot = savedInWater
       ? { x: savedX, z: savedZ }
       : this.findNearestWaterEntrySpot(savedX, savedZ, this.heroYaw) ?? { x: 0, z: 186 };
+    if (!this.otherIslandsUnlocked && !isAllowedStarterWorldPos(waterSpot.x, waterSpot.z)) {
+      nudgePosInsideStarterZone(waterSpot, 2.2);
+      if (!isAllowedStarterWorldPos(waterSpot.x, waterSpot.z)) {
+        waterSpot.x = 0;
+        waterSpot.z = 186;
+      }
+    }
 
     this.clearSubScenes();
     this.worldMode = 'overworld';
@@ -15806,6 +15983,7 @@ export class RpgWorldEngine {
 
     for (const m of this.getActiveMonsters()) {
       if (!m.alive || m.sunburnTimer !== undefined) continue;
+      if (this.isLockedOverworldTarget(m.zoneId, m.x, m.z, Boolean(m.isSkyMonster))) continue;
       const spec = MONSTER_SPECS[m.type];
       const my = (m.y ?? getArchipelagoGroundY(m.x, m.z) + spec.hoverY) + (m.isBoss ? 2.1 : spec.hitCenterY);
       const dx = m.x - pl.pos.x;
@@ -15824,6 +16002,7 @@ export class RpgWorldEngine {
 
     for (const s of this.shooters) {
       if (!s.alive) continue;
+      if (this.isLockedOverworldTarget(s.zoneId, s.x, s.z)) continue;
       const sy = getArchipelagoGroundY(s.x, s.z) + 1.45;
       const dx = s.x - pl.pos.x;
       const dy = sy - (pl.pos.y + 1.1);
@@ -16025,6 +16204,7 @@ export class RpgWorldEngine {
 
     for (const s of this.shooters) {
       if (!s.alive) continue;
+      if (this.isLockedOverworldTarget(s.zoneId, s.x, s.z)) continue;
       const sy = getArchipelagoGroundY(s.x, s.z) + 1.3;
       if (Math.hypot(s.x - x, sy - y, s.z - z) <= radius) {
         hitAny = true;
@@ -16046,6 +16226,7 @@ export class RpgWorldEngine {
 
     for (const m of this.getActiveMonsters()) {
       if (!m.alive || m.sunburnTimer !== undefined) continue;
+      if (this.isLockedOverworldTarget(m.zoneId, m.x, m.z, Boolean(m.isSkyMonster))) continue;
       const spec = MONSTER_SPECS[m.type];
       const my = (m.y ?? getArchipelagoGroundY(m.x, m.z) + spec.hoverY) + (m.isBoss ? 2.1 : spec.hitCenterY);
       const d3 = Math.hypot(m.x - x, my - y, m.z - z);
@@ -19741,6 +19922,10 @@ export class RpgWorldEngine {
     dirX: number,
     dirZ: number,
   ): void {
+    if (this.isLockedOverworldTarget(m.zoneId, m.x, m.z, Boolean(m.isSkyMonster))) {
+      soundEngine.playNo();
+      return;
+    }
     if (this.worldMode === 'overworld' && this.multiplayerActive && this.hasConnectedPeers) {
       if (!this.isWorldAuthority()) {
         soundEngine.playHit();
@@ -21325,6 +21510,15 @@ export class RpgWorldEngine {
       this.carMode !== 'none' ||
       this.planeMode !== 'none'
     ) {
+      return;
+    }
+    if (this.isLockedOverworldTarget(m.zoneId, m.x, m.z, Boolean(m.isSkyMonster))) {
+      this.triggerLockedBorderPrompt(
+        'locked_zone',
+        m.zoneId !== 'desa_sapaan' ? m.zoneId : 'hutan_satwa',
+        `🔒 Monster di wilayah ${ZONE_INFO[m.zoneId]?.name || 'pulau lain'} terkunci sebelum pembelian misi lanjutan!`,
+        true,
+      );
       return;
     }
     if (this.isBossSquadProtectedEnemy(m.id)) {
@@ -27884,12 +28078,19 @@ export class RpgWorldEngine {
     hs.continuedMission = continueMission;
     this.hutanSatwaRefugeeResting = true;
     if (continueMission) {
-      this.activeMissionGuideZone = 'hutan_satwa';
+      if (this.otherIslandsUnlocked) {
+        this.activeMissionGuideZone = 'hutan_satwa';
+        this.pendingUnlockedGuideZone = null;
+      } else {
+        this.activeMissionGuideZone = null;
+        this.pendingUnlockedGuideZone = 'hutan_satwa';
+      }
       soundEngine.playHeroDefiance();
       this.saveProgress();
       this.transitionHutanSatwaRefugeeBeat('guide_desa_exit');
     } else {
       this.activeMissionGuideZone = null;
+      this.pendingUnlockedGuideZone = null;
       this.saveProgress();
       this.transitionHutanSatwaRefugeeBeat('farewell_rest');
     }
@@ -35935,6 +36136,12 @@ export class RpgWorldEngine {
           const hitAlt = p.fromPlane ? 2.4 : 1.75;
           if (Math.hypot(cpx - s.x, cpz - s.z) < hitDist && Math.abs(cpy - scy) < hitAlt) {
             p.hitIds.add(s.id);
+            if (this.isLockedOverworldTarget(s.zoneId, s.x, s.z)) {
+              soundEngine.playNo();
+              this.spawnBurst(s.x, sy + 1.4, s.z, 0x38bdf8, 8);
+              consumed = true;
+              break;
+            }
             if (this.isBossSquadProtectedEnemy(s.id)) {
               this.spawnBurst(s.x, sy + 1.4, s.z, 0xa855f7, 10);
               this.notifyBossShieldBlocked();
@@ -36012,6 +36219,7 @@ export class RpgWorldEngine {
                   assists,
                   isSh: true,
                   md: 'overworld',
+                  zn: s.zoneId,
                 });
               }
               if (s.isNightShooter) {
@@ -36088,6 +36296,12 @@ export class RpgWorldEngine {
           if (Math.hypot(cpx - m.x, cpz - m.z) < hitRadius && Math.abs(cpy - targetCenterY) < halfH) {
             p.active = false;
             p.mesh.visible = false;
+
+            if (this.isLockedOverworldTarget(m.zoneId, m.x, m.z, Boolean(m.isSkyMonster))) {
+              soundEngine.playNo();
+              this.spawnBurst(m.x, targetCenterY, m.z, 0x38bdf8, 10);
+              break;
+            }
 
             if (this.isBossSquadProtectedEnemy(m.id)) {
               this.spawnBurst(m.x, targetCenterY, m.z, 0xa855f7, 14);

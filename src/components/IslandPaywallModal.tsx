@@ -40,6 +40,37 @@ interface CheckoutSessionInfo {
 
 const PAYMENT_API_URL = (import.meta.env.VITE_PAYMENT_API_URL || '').trim().replace(/\/+$/, '');
 
+function isSafeCheckoutUrl(rawUrl?: string): string | undefined {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return undefined;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+    if (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+    ) {
+      return parsed.toString();
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+function hasValidPaymentProof(data: {
+  orderId?: unknown;
+  signature?: unknown;
+  entitlementToken?: unknown;
+}): boolean {
+  const hasOrder = typeof data.orderId === 'string' && data.orderId.trim().length >= 4;
+  const hasSig = typeof data.signature === 'string' && data.signature.trim().length >= 8;
+  const hasTok =
+    typeof data.entitlementToken === 'string' && data.entitlementToken.trim().length >= 8;
+  return hasOrder && (hasSig || hasTok);
+}
+
 export const IslandPaywallModal: React.FC<IslandPaywallModalProps> = ({
   open,
   reason,
@@ -77,12 +108,22 @@ export const IslandPaywallModal: React.FC<IslandPaywallModalProps> = ({
       return;
     }
 
+    const user = auth.currentUser;
+    if (!user || !user.emailVerified) {
+      setErrorMsg('Silakan login dengan akun Google terverifikasi sebelum melakukan transaksi.');
+      return;
+    }
+
     setLoading(true);
     try {
-      const playerUid = auth.currentUser?.uid || '';
+      const idToken = await user.getIdToken();
+      const playerUid = user.uid;
       const res = await fetch(`${PAYMENT_API_URL}/api/payments/create-checkout`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
         body: JSON.stringify({
           gateway,
           productId: 'diglosa_all_islands_pass',
@@ -108,25 +149,31 @@ export const IslandPaywallModal: React.FC<IslandPaywallModalProps> = ({
         throw new Error(data?.message || `Gagal membuat transaksi ${gateway.toUpperCase()} (${res.status}).`);
       }
       if (data.paid === true) {
-        if (typeof data.orderId !== 'string' || data.orderId.trim().length < 4) {
-          throw new Error('Respons konfirmasi pembayaran tidak menyertakan orderId yang valid.');
+        if (!hasValidPaymentProof(data)) {
+          throw new Error(
+            'Respons konfirmasi pembayaran tidak menyertakan bukti verifikasi server yang sah.',
+          );
         }
         onUnlocked({
-          orderId: data.orderId.trim(),
+          orderId: (data.orderId as string).trim(),
           gateway: data.gateway === 'xendit' ? 'xendit' : gateway,
-          signature: typeof data.signature === 'string' ? data.signature : undefined,
+          signature: typeof data.signature === 'string' ? data.signature.trim() : undefined,
           entitlementToken:
-            typeof data.entitlementToken === 'string' ? data.entitlementToken : undefined,
+            typeof data.entitlementToken === 'string' ? data.entitlementToken.trim() : undefined,
         });
         return;
       }
       if (typeof data.orderId !== 'string' || !data.orderId.trim()) {
         throw new Error('Gateway tidak mengembalikan ID transaksi (orderId) yang valid.');
       }
+      const safeUrl = isSafeCheckoutUrl(data.checkoutUrl);
+      if (data.checkoutUrl && !safeUrl) {
+        throw new Error('URL halaman pembayaran dari server tidak valid atau tidak menggunakan HTTPS.');
+      }
       setCheckoutSession({
         gateway,
         orderId: data.orderId.trim(),
-        checkoutUrl: data.checkoutUrl,
+        checkoutUrl: safeUrl,
         statusMessage:
           data.message ||
           `Invoice ${gateway === 'midtrans' ? 'Midtrans' : 'Xendit'} siap dibayar. Selesaikan pembayaran lalu klik "Cek Status Pembayaran".`,
@@ -140,16 +187,27 @@ export const IslandPaywallModal: React.FC<IslandPaywallModalProps> = ({
 
   const handleVerifyPayment = async () => {
     if (!PAYMENT_API_URL || !checkoutSession) return;
+    const user = auth.currentUser;
+    if (!user || !user.emailVerified) {
+      setErrorMsg('Sesi akun tidak valid. Silakan login ulang sebelum memverifikasi pembayaran.');
+      return;
+    }
     setVerifying(true);
     setErrorMsg(null);
     try {
-      const playerUid = auth.currentUser?.uid || '';
+      const idToken = await user.getIdToken();
+      const playerUid = user.uid;
       const res = await fetch(
         `${PAYMENT_API_URL}/api/payments/status?orderId=${encodeURIComponent(
           checkoutSession.orderId,
         )}&gateway=${encodeURIComponent(checkoutSession.gateway)}&playerUid=${encodeURIComponent(
           playerUid,
         )}`,
+        {
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+          },
+        },
       );
       const data = (await res.json().catch(() => null)) as {
         paid?: boolean;
@@ -161,21 +219,35 @@ export const IslandPaywallModal: React.FC<IslandPaywallModalProps> = ({
         message?: string;
       } | null;
 
-      const orderMatches = !data?.orderId || data.orderId === checkoutSession.orderId;
+      const resolvedOrderId =
+        typeof data?.orderId === 'string' && data.orderId.trim()
+          ? data.orderId.trim()
+          : checkoutSession.orderId;
+      const orderMatches = resolvedOrderId === checkoutSession.orderId;
       const gatewayMatches = !data?.gateway || data.gateway === checkoutSession.gateway;
-      if (res.ok && data?.paid === true && orderMatches && gatewayMatches) {
+      if (
+        res.ok &&
+        data?.paid === true &&
+        orderMatches &&
+        gatewayMatches &&
+        hasValidPaymentProof({
+          orderId: resolvedOrderId,
+          signature: data.signature,
+          entitlementToken: data.entitlementToken,
+        })
+      ) {
         onUnlocked({
-          orderId: data.orderId || checkoutSession.orderId,
+          orderId: resolvedOrderId,
           gateway: checkoutSession.gateway,
-          signature: typeof data.signature === 'string' ? data.signature : undefined,
+          signature: typeof data.signature === 'string' ? data.signature.trim() : undefined,
           entitlementToken:
-            typeof data.entitlementToken === 'string' ? data.entitlementToken : undefined,
+            typeof data.entitlementToken === 'string' ? data.entitlementToken.trim() : undefined,
         });
         return;
       }
       setErrorMsg(
         data?.message ||
-          `Status pembayaran (${checkoutSession.orderId}): ${data?.status || 'Menunggu pembayaran'}.`,
+          `Status pembayaran (${checkoutSession.orderId}): ${data?.status || 'Menunggu konfirmasi server'}.`,
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal memeriksa status pembayaran.');

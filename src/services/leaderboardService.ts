@@ -29,6 +29,10 @@ function sanitizeName(raw: string | null | undefined, fallback = 'Builder'): str
   return (cleaned || fallback).slice(0, 40);
 }
 
+function isValidFirestoreId(id: string): boolean {
+  return typeof id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(id);
+}
+
 export async function fetchPublicLeaderboard(): Promise<LeaderboardRecord[]> {
   const path = LEADERBOARD_COLLECTION;
   try {
@@ -75,6 +79,9 @@ export function subscribeLeaderboard(
 }
 
 export async function loadUserProgress(uid: string): Promise<UserProfileRecord | null> {
+  if (!isValidFirestoreId(uid)) return null;
+  const current = auth.currentUser;
+  if (!current || current.uid !== uid) return null;
   const path = `${USERS_COLLECTION}/${uid}`;
   try {
     const snap = await getDoc(doc(db, USERS_COLLECTION, uid));
@@ -97,7 +104,7 @@ export async function syncRunToCloud(params: {
   forceLeaderboardCheck?: boolean;
 }): Promise<{ newPersonalBest: boolean; profile?: UserProfileRecord }> {
   const user = auth.currentUser;
-  if (!user || !user.emailVerified) {
+  if (!user || !user.emailVerified || !isValidFirestoreId(user.uid)) {
     return { newPersonalBest: false };
   }
 

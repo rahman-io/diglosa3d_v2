@@ -1665,6 +1665,11 @@ function DiglosaRpgApp() {
         setLocalSpeaking(speaking);
       },
       onWorldEvent: (fromUid, pkt) => {
+        const currentRoom = activeRoomRef.current;
+        const members = roomMembersRef.current;
+        if (members.length > 0 && !members.some((m) => m.uid === fromUid)) {
+          return;
+        }
         if (pkt.t === 'stats') {
           if (pkt.st && pkt.st.uid === fromUid) {
             setTeamStatsMap((prev) => ({
@@ -1672,6 +1677,17 @@ function DiglosaRpgApp() {
               [fromUid]: pkt.st,
             }));
           }
+          return;
+        }
+        if (
+          (pkt.t === 'wsync' ||
+            pkt.t === 'msync' ||
+            pkt.t === 'clock' ||
+            pkt.t === 'prog' ||
+            pkt.t === 'm_kill') &&
+          currentRoom &&
+          currentRoom.hostUid !== fromUid
+        ) {
           return;
         }
         engineRef.current?.handleMultiplayerPacket(fromUid, pkt, activeUid);
@@ -1870,6 +1886,18 @@ function DiglosaRpgApp() {
     );
 
     const unsubRelayEvents = subscribeRoomRelayEvents(activeRoomId, activeUid, (fromUid, pkt) => {
+      const currentRoom = activeRoomRef.current;
+      const members = roomMembersRef.current;
+      if (members.length > 0 && !members.some((m) => m.uid === fromUid)) {
+        return;
+      }
+      if (
+        (pkt.t === 'prog' || pkt.t === 'clock' || pkt.t === 'm_kill') &&
+        currentRoom &&
+        currentRoom.hostUid !== fromUid
+      ) {
+        return;
+      }
       engineRef.current?.handleMultiplayerPacket(fromUid, pkt, activeUid);
     });
 
@@ -2795,6 +2823,10 @@ function DiglosaRpgApp() {
     }
 
     if (saved.stage === 'quick_learn' && saved.activeLearning) {
+      if (saved.activeLearning.zoneId && !engine.canAccessZone(saved.activeLearning.zoneId)) {
+        finishRestore();
+        return;
+      }
       quickLearnStandaloneRef.current = true;
       setActiveLearning(saved.activeLearning);
       engine.setPhase('learning');
@@ -2804,10 +2836,15 @@ function DiglosaRpgApp() {
 
     if (saved.stage === 'playing_solo') {
       quickLearnStandaloneRef.current = false;
+      const restoredLearning =
+        saved.activeLearning &&
+        (!saved.activeLearning.zoneId || engine.canAccessZone(saved.activeLearning.zoneId))
+          ? saved.activeLearning
+          : null;
       const targetPhase =
         saved.phase === 'paused' || saved.phase === 'gameover' ? saved.phase : 'playing';
       const shouldRunCountdown =
-        targetPhase === 'playing' && !saved.vsIntroData && !saved.activeLearning;
+        targetPhase === 'playing' && !saved.vsIntroData && !restoredLearning;
       engine.setMultiplayerActive(false);
       engine.continueGame({
         silent: true,
@@ -2816,8 +2853,8 @@ function DiglosaRpgApp() {
       if (saved.vsIntroData) {
         setVsIntroData(saved.vsIntroData);
       }
-      if (saved.activeLearning) {
-        setActiveLearning(saved.activeLearning);
+      if (restoredLearning) {
+        setActiveLearning(restoredLearning);
         engine.setPhase('learning');
       }
       if (saved.sideTab) setSideTab(saved.sideTab);

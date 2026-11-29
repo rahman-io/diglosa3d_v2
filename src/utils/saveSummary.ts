@@ -1,3 +1,4 @@
+import { auth } from '../firebase';
 import { getLevelInfo, SAVE_KEY, ZONE_INFO } from '../data/diglosaCatalog';
 import {
   CharacterPresetId,
@@ -41,7 +42,11 @@ export function readSavedGameSummary(currentAccountUid?: string | null): SavedGa
     if (!raw) return null;
     const data = JSON.parse(raw) as SavedSummaryRaw;
     if (!data || typeof data !== 'object') return null;
-    const integrity = verifySavePayloadIntegrity(data, currentAccountUid);
+    const resolvedUid = currentAccountUid !== undefined ? currentAccountUid : auth.currentUser?.uid;
+    const integrity = verifySavePayloadIntegrity(data, resolvedUid);
+    if (integrity.tampered || integrity.accountMismatch) {
+      return null;
+    }
     const xp = typeof data.xp === 'number' && Number.isFinite(data.xp) ? Math.max(0, data.xp) : 0;
     const levelInfo = getLevelInfo(xp);
     const wordProgress = data.wordProgress || {};

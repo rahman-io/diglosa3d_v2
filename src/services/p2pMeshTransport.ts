@@ -25,6 +25,15 @@ const ALLOWED_WEAPONS: ReadonlySet<WeaponId> = new Set([
   'harpun',
 ]);
 
+const ALLOWED_CHARACTERS: ReadonlySet<CharacterPresetId> = new Set([
+  'hoot_emerald',
+  'aria_sky',
+  'karsa_crimson',
+  'raka_gold',
+  'luna_violet',
+  'nusa_teal',
+]);
+
 function buildRtcIceConfig(): RTCConfiguration {
   const iceServers: RTCIceServer[] = [
     { urls: 'stun:stun.l.google.com:19302' },
@@ -1175,7 +1184,16 @@ export class P2pMeshTransport {
             !prev && (this.departedPeers.has(slot.uid) || this.everHadLiveState.has(slot.uid));
           this.departedPeers.delete(slot.uid);
           this.everHadLiveState.add(slot.uid);
-          const cleanName = (parsed.nm || meta?.displayName || 'Teman').slice(0, 32);
+          const rawName = typeof parsed.nm === 'string' && parsed.nm.trim() ? parsed.nm : meta?.displayName || 'Teman';
+          const cleanName = rawName.trim().slice(0, 32) || 'Teman';
+          const fallbackChar =
+            meta?.characterId && ALLOWED_CHARACTERS.has(meta.characterId)
+              ? meta.characterId
+              : 'hoot_emerald';
+          const safeCharId: CharacterPresetId =
+            typeof parsed.ch === 'string' && ALLOWED_CHARACTERS.has(parsed.ch as CharacterPresetId)
+              ? (parsed.ch as CharacterPresetId)
+              : fallbackChar;
           const worldMode =
             parsed.w === 'dungeon' || parsed.w === 'academy' || parsed.w === 'ocean'
               ? parsed.w
@@ -1191,7 +1209,7 @@ export class P2pMeshTransport {
           this.remoteStates.set(slot.uid, {
             uid: slot.uid,
             displayName: cleanName,
-            characterId: (parsed.ch || meta?.characterId || 'hoot_emerald') as CharacterPresetId,
+            characterId: safeCharId,
             worldMode,
             x: Number.isFinite(parsed.x) ? Math.min(1000, Math.max(-1000, parsed.x)) : -6,
             y: Number.isFinite(parsed.y) ? Math.min(500, Math.max(-200, parsed.y)) : 2.6,
@@ -1221,19 +1239,27 @@ export class P2pMeshTransport {
           if (wasDepartedOrReturning) {
             this.callbacks.onPeerJoined?.({ uid: slot.uid, displayName: cleanName });
           }
-        } else if (parsed.t === 'chat' && parsed.tx) {
+        } else if (parsed.t === 'chat' && typeof parsed.tx === 'string' && parsed.tx) {
           const clean = filterChatProfanity(parsed.tx);
           if (!clean) return;
           const meta = this.memberMeta.get(slot.uid);
-          const senderName = (parsed.nm || meta?.displayName || 'Teman').slice(0, 32);
+          const rawSender =
+            typeof parsed.nm === 'string' && parsed.nm.trim()
+              ? parsed.nm
+              : meta?.displayName || 'Teman';
+          const senderName = rawSender.trim().slice(0, 32) || 'Teman';
           const prev = this.remoteStates.get(slot.uid);
           if (prev) {
             prev.lastChatText = clean;
             prev.lastChatAt = Date.now();
             this.emitRemotePlayers();
           }
+          const safeId =
+            typeof parsed.id === 'string' && /^[a-zA-Z0-9_-]{2,80}$/.test(parsed.id)
+              ? parsed.id
+              : `${slot.uid}_${Date.now()}`;
           this.callbacks.onChatMessage({
-            id: parsed.id || `${slot.uid}_${Date.now()}`,
+            id: safeId,
             roomId: this.roomId,
             senderUid: slot.uid,
             senderName,
@@ -1243,10 +1269,23 @@ export class P2pMeshTransport {
           });
         } else if (parsed.t === 'stats') {
           if (!parsed.st || typeof parsed.st !== 'object') return;
+          const metaChar = this.memberMeta.get(slot.uid)?.characterId;
+          const safeCharId =
+            typeof parsed.st.characterId === 'string' &&
+            ALLOWED_CHARACTERS.has(parsed.st.characterId as CharacterPresetId)
+              ? (parsed.st.characterId as CharacterPresetId)
+              : metaChar && ALLOWED_CHARACTERS.has(metaChar)
+              ? metaChar
+              : 'hoot_emerald';
+          const rawDisp =
+            typeof parsed.st.displayName === 'string' && parsed.st.displayName.trim()
+              ? parsed.st.displayName
+              : this.memberMeta.get(slot.uid)?.displayName || 'Teman';
           const clampedStats = {
             ...parsed.st,
             uid: slot.uid,
-            displayName: (parsed.st.displayName || this.memberMeta.get(slot.uid)?.displayName || 'Teman').slice(0, 40),
+            displayName: rawDisp.trim().slice(0, 40) || 'Teman',
+            characterId: safeCharId,
             kills: Math.min(100000, Math.max(0, Math.round(Number(parsed.st.kills) || 0))),
             assists: Math.min(100000, Math.max(0, Math.round(Number(parsed.st.assists) || 0))),
             helps: Math.min(100000, Math.max(0, Math.round(Number(parsed.st.helps) || 0))),
@@ -1257,17 +1296,61 @@ export class P2pMeshTransport {
             maxHp: Math.min(20, Math.max(1, Math.round(Number(parsed.st.maxHp) || 5))),
           };
           this.callbacks.onWorldEvent?.(slot.uid, { t: 'stats', st: clampedStats });
-        } else if (
-          parsed.t === 'wsync' ||
-          parsed.t === 'msync' ||
-          parsed.t === 'm_hit' ||
-          parsed.t === 'm_kill' ||
-          parsed.t === 'shot' ||
-          parsed.t === 'heal' ||
-          parsed.t === 'prog' ||
-          parsed.t === 'clock' ||
-          parsed.t === 'wreq'
-        ) {
+        } else if (parsed.t === 'wsync') {
+          if (
+            !Array.isArray(parsed.m) ||
+            parsed.m.length > 160 ||
+            !Array.isArray(parsed.s) ||
+            parsed.s.length > 40 ||
+            !Array.isArray(parsed.lz) ||
+            parsed.lz.length > 12 ||
+            !Array.isArray(parsed.dbz) ||
+            parsed.dbz.length > 12 ||
+            !parsed.dc ||
+            typeof parsed.dc !== 'object'
+          ) {
+            return;
+          }
+          this.callbacks.onWorldEvent?.(slot.uid, parsed);
+        } else if (parsed.t === 'msync') {
+          if (
+            !Array.isArray(parsed.m) ||
+            parsed.m.length > 160 ||
+            !Array.isArray(parsed.s) ||
+            parsed.s.length > 40
+          ) {
+            return;
+          }
+          this.callbacks.onWorldEvent?.(slot.uid, parsed);
+        } else if (parsed.t === 'm_hit') {
+          if (typeof parsed.id !== 'string' || typeof parsed.dmg !== 'number') return;
+          this.callbacks.onWorldEvent?.(slot.uid, parsed);
+        } else if (parsed.t === 'm_kill') {
+          if (
+            typeof parsed.id !== 'string' ||
+            typeof parsed.killerUid !== 'string' ||
+            !Array.isArray(parsed.assists) ||
+            parsed.assists.length > 16
+          ) {
+            return;
+          }
+          this.callbacks.onWorldEvent?.(slot.uid, parsed);
+        } else if (parsed.t === 'heal') {
+          if (typeof parsed.toUid !== 'string' || typeof parsed.amt !== 'number') return;
+          this.callbacks.onWorldEvent?.(slot.uid, parsed);
+        } else if (parsed.t === 'prog') {
+          if (
+            !Array.isArray(parsed.lz) ||
+            parsed.lz.length > 12 ||
+            !Array.isArray(parsed.dbz) ||
+            parsed.dbz.length > 12 ||
+            !parsed.dc ||
+            typeof parsed.dc !== 'object'
+          ) {
+            return;
+          }
+          this.callbacks.onWorldEvent?.(slot.uid, parsed);
+        } else if (parsed.t === 'shot' || parsed.t === 'clock' || parsed.t === 'wreq') {
           this.callbacks.onWorldEvent?.(slot.uid, parsed);
         }
       } catch {

@@ -339,6 +339,10 @@ service cloud.firestore {
         incoming().uid == existing().uid &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
+        incoming().bestScore >= existing().bestScore &&
+        incoming().highestLevel >= existing().highestLevel &&
+        incoming().totalBuilt >= existing().totalBuilt &&
+        incoming().questsCompleted >= existing().questsCompleted &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'playerName',
           'bestScore',
@@ -364,6 +368,10 @@ service cloud.firestore {
         isValidLeaderboardEntry(incoming()) &&
         incoming().uid == existing().uid &&
         incoming().updatedAt == request.time &&
+        incoming().score >= existing().score &&
+        incoming().cityLevel >= existing().cityLevel &&
+        incoming().landmarksCount >= existing().landmarksCount &&
+        incoming().maxCombo >= existing().maxCombo &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'playerName',
           'score',
@@ -402,6 +410,10 @@ service cloud.firestore {
         (
           (
             existing().hostUid == request.auth.uid &&
+            (
+              incoming().hostUid == existing().hostUid ||
+              existsAfter(/databases/$(database)/documents/rooms/$(roomId)/members/$(incoming().hostUid))
+            ) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'status',
               'memberCount',
@@ -435,6 +447,8 @@ service cloud.firestore {
           ) ||
           (
             isRoomMember(roomId) &&
+            existing().hostUid != request.auth.uid &&
+            !existsAfter(/databases/$(database)/documents/rooms/$(roomId)/members/$(existing().hostUid)) &&
             incoming().hostUid == request.auth.uid &&
             incoming().status == existing().status &&
             incoming().difficulty == existing().difficulty &&
@@ -466,6 +480,10 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/rooms/$(roomId)) &&
           isValidMultiplayerMember(incoming(), roomId, memberId) &&
           incoming().isHost == (get(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == request.auth.uid) &&
+          (
+            get(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == request.auth.uid ||
+            getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.memberCount == get(/databases/$(database)/documents/rooms/$(roomId)).data.memberCount + 1
+          ) &&
           incoming().joinedAt == request.time &&
           incoming().updatedAt == request.time;
         allow update: if isValidId(roomId) &&
@@ -515,6 +533,7 @@ service cloud.firestore {
           isRoomMember(roomId) &&
           exists(/databases/$(database)/documents/rooms/$(roomId)) &&
           isValidWebRtcSignal(incoming(), roomId) &&
+          incoming().toUid != request.auth.uid &&
           exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(incoming().toUid)) &&
           incoming().fromUid == request.auth.uid &&
           incoming().createdAt == request.time;
