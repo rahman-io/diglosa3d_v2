@@ -86,6 +86,7 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
   const [onlyUnmastered, setOnlyUnmastered] = useState(false);
   const [selectedWordId, setSelectedWordId] = useState<string>(() => desaWords[0]?.id ?? 'v_0_hello');
   const sessionCompletedRef = useRef<Set<string>>(new Set());
+  const bodyScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Practice deck state
   const [deck, setDeck] = useState<DuolingoChallenge[]>([]);
@@ -223,6 +224,34 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
     }
   }, [open, activeTab]);
 
+  useEffect(() => {
+    if (!open) return;
+    bodyScrollRef.current?.scrollTo({ top: 0 });
+  }, [open, activeTab]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const el = bodyScrollRef.current;
+      if (!el) return;
+      if (e.key === 'ArrowDown') {
+        el.scrollBy({ top: 90, behavior: 'smooth' });
+      } else if (e.key === 'ArrowUp') {
+        el.scrollBy({ top: -90, behavior: 'smooth' });
+      } else if (e.key === 'PageDown') {
+        e.preventDefault();
+        el.scrollBy({ top: Math.max(180, el.clientHeight * 0.75), behavior: 'smooth' });
+      } else if (e.key === 'PageUp') {
+        e.preventDefault();
+        el.scrollBy({ top: -Math.max(180, el.clientHeight * 0.75), behavior: 'smooth' });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open]);
+
   const recordOncePerMode = (modeKey: string, vocabId: string) => {
     const key = `${modeKey}:${vocabId}`;
     if (sessionCompletedRef.current.has(key)) return;
@@ -277,19 +306,19 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
       >
         <RpgBoardPanel
           className="flex min-h-0 flex-1 flex-col overflow-hidden text-slate-100 shadow-2xl"
-          bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-2.5 text-slate-100 sm:p-4"
+          bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-2 text-slate-100 sm:p-3"
         >
           {/* Header */}
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-300/25 pb-2.5">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border-2 border-emerald-300/75 bg-emerald-500/20 text-emerald-200 shadow">
-                <GraduationCap className="h-5 w-5" />
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-300/25 pb-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-emerald-300/75 bg-emerald-500/20 text-emerald-200 shadow">
+                <GraduationCap className="h-4.5 w-4.5" />
               </div>
               <div className="min-w-0">
-                <div className="truncate text-[10px] font-black uppercase tracking-wider text-emerald-300 sm:text-xs">
+                <div className="truncate text-[10px] font-black uppercase tracking-wider text-emerald-300">
                   Sekolah Desa Sapaan · Ibu Guru Ratna
                 </div>
-                <h2 className="truncate text-sm font-black text-amber-50 sm:text-lg">
+                <h2 className="truncate text-xs font-black text-amber-50 sm:text-base">
                   Belajar & Ulangi {desaWords.length} Kosakata + Penjelasan Guru
                 </h2>
               </div>
@@ -323,7 +352,7 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
             </div>
           </div>
 
-          <div className="mt-2 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300/30 bg-emerald-950/35 px-3 py-1.5 text-[11px] text-emerald-100">
+          <div className="mt-1.5 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300/30 bg-emerald-950/35 px-3 py-1 text-[11px] text-emerald-100">
             <span>
               <strong className="text-amber-200">Adab Murid {playerName || 'Hoot'}:</strong> Ketuk pintu, salam hormat, serta ungkapan santun{' '}
               <span className="font-bold text-white">&ldquo;Excuse me&rdquo; · &ldquo;Please&rdquo; · &ldquo;Thank you&rdquo;</span>.
@@ -331,8 +360,8 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
           </div>
 
           {/* Mode Tabs & Category Filter */}
-          <div className="mt-2.5 flex shrink-0 flex-col gap-2 border-b border-white/10 pb-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="mt-2 flex shrink-0 flex-col gap-1.5 border-b border-white/10 pb-2">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
               <div className="flex flex-wrap items-center gap-1.5">
                 <RpgPillButton
                   variant={activeTab === 'sheets' ? 'green' : 'cream'}
@@ -433,7 +462,11 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
           </div>
 
           {/* Body */}
-          <div className="mt-2.5 min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y pr-1">
+          <div
+            ref={bodyScrollRef}
+            tabIndex={0}
+            className="mt-2 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y pr-1.5 focus:outline-none [scrollbar-gutter:stable] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-slate-950/55 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-amber-400/65 hover:[&::-webkit-scrollbar-thumb]:bg-amber-300/90"
+          >
             {activeTab === 'sheets' ? (
               <DesaStoryBookReader
                 words={filteredWords}

@@ -4314,7 +4314,7 @@ export class RpgWorldEngine {
       lungeOffset = 0.06 * Math.sin(this.elapsed * 16 + m.patrolPhase);
     }
 
-    m.x = m.homeX + (dxS / lenS) * lungeOffset;
+    m.x = Math.min(-1.85, m.homeX + (dxS / lenS) * lungeOffset);
     m.z = m.homeZ + (dzS / lenS) * lungeOffset;
     const gy = getArchipelagoGroundY(m.x, m.z);
     m.y = gy + spec.hoverY;
@@ -32631,7 +32631,7 @@ export class RpgWorldEngine {
           chasingAmbushNpc ||
           this.canOverworldMonsterEngageTarget(m, nearestBrawlerTgt.x, nearestBrawlerTgt.z);
         const aggroRange = m.isSchoolSiegeTarget
-          ? 9.2
+          ? 18.5
           : this.worldMode === 'overworld'
           ? spec.aggroRange
           : calmMult < 0.7
@@ -32644,7 +32644,9 @@ export class RpgWorldEngine {
           m.aggroActive = true;
         } else if (
           this.worldMode === 'overworld' &&
-          (!canEngageBrawler || (!m.isVillageAmbushTarget && distH > aggroRange + 7.0))
+          (!canEngageBrawler ||
+            (!m.isVillageAmbushTarget &&
+              distH > (m.isSchoolSiegeTarget ? 24.0 : aggroRange + 7.0)))
         ) {
           m.aggroActive = false;
           m.windupTimer = -1;
@@ -32668,13 +32670,13 @@ export class RpgWorldEngine {
 
         let monMode: 'idle' | 'patrol' | 'windup' | 'attack' | 'shoot' | 'hit' = 'patrol';
         let monAttackProg = 0;
-        const meleeReach = 2.0 + spec.baseScale * 0.45;
+        const meleeReach = (m.isSchoolSiegeTarget ? 2.75 : 2.0) + spec.baseScale * 0.45;
 
         // Phase A: Active Lunging Melee Strike!
         if (m.lungeTimer && m.lungeTimer > 0) {
           m.lungeTimer = Math.max(0, m.lungeTimer - dt);
           if (this.phase === 'playing' && distH > 0.2) {
-            const spd = 9.0 * spec.speedMult * dt;
+            const spd = (m.isSchoolSiegeTarget ? 10.6 : 9.0) * spec.speedMult * dt;
             nextMx += (dxHero / distH) * spd;
             nextMz += (dzHero / distH) * spd;
           }
@@ -32715,6 +32717,7 @@ export class RpgWorldEngine {
             const dmg = spec.atkDamageHearts;
             this.hp = Math.max(0, this.hp - dmg);
             this.encounterGraceTimer = 1.45;
+            m.lungeTimer = 0;
             soundEngine.playHurt();
             const len = Math.max(0.2, distH);
             this.heroVel.set((dxHero / len) * 15, 0, (dzHero / len) * 15);
@@ -32750,18 +32753,36 @@ export class RpgWorldEngine {
           // Phase C: Relentless Chase + Melee/Ranged Decisions
           m.mesh.rotation.y = Math.atan2(dxHero, dzHero);
 
-          if (distH < meleeReach + 0.55 && (m.attackCooldown ?? 0) <= 0) {
-            m.windupTimer = 0.52;
-            m.attackCooldown = this.settings.difficulty === 'pendekar' ? 1.8 : 2.3;
+          if (distH < meleeReach + 0.65 && (m.attackCooldown ?? 0) <= 0) {
+            m.windupTimer = m.isSchoolSiegeTarget ? 0.38 : 0.52;
+            m.attackCooldown =
+              this.settings.difficulty === 'pendekar'
+                ? 1.55
+                : m.isSchoolSiegeTarget
+                ? 1.85
+                : 2.3;
             soundEngine.playMonster();
           } else {
-            const spd = 3.35 * spec.speedMult * baseSpeedMult * calmMult;
-            if (distH > 1.75) {
+            const spd =
+              (m.isSchoolSiegeTarget ? 4.35 : 3.35) * spec.speedMult * baseSpeedMult * calmMult;
+            if (distH > 1.55) {
               nextMx += (dxHero / distH) * spd * dt;
               nextMz += (dzHero / distH) * spd * dt;
             }
-            if (spec.ranged && distH >= 4.5 && distH < 15.0 && (m.attackCooldown ?? 0) <= 0) {
-              const pSpeed = this.settings.difficulty === 'pendekar' ? 10.5 : 8.6;
+            const maxRangedDist = m.isSchoolSiegeTarget ? 18.5 : 15.0;
+            const minRangedDist = m.isSchoolSiegeTarget ? 3.2 : 4.5;
+            if (
+              (spec.ranged || m.isSchoolSiegeTarget) &&
+              distH >= minRangedDist &&
+              distH < maxRangedDist &&
+              (m.attackCooldown ?? 0) <= 0
+            ) {
+              const pSpeed =
+                this.settings.difficulty === 'pendekar'
+                  ? 11.2
+                  : m.isSchoolSiegeTarget
+                  ? 9.8
+                  : 8.6;
               const mGround =
                 this.worldMode === 'overworld'
                   ? getArchipelagoGroundY(m.x, m.z)
@@ -32769,21 +32790,26 @@ export class RpgWorldEngine {
                   ? this.getDungeonSupportHeight(m.x, m.z, m.y ?? 0)
                   : 0;
               const mFireY = mGround + spec.hoverY + spec.hitCenterY;
+              const aimY = nearestBrawlerTgt.y + 1.25 - mFireY;
+              const dist3D = Math.max(0.5, Math.hypot(dxHero, aimY, dzHero));
               const px = m.x + (dxHero / distH) * (0.9 * spec.baseScale);
               const pz = m.z + (dzHero / distH) * (0.9 * spec.baseScale);
-              const pvx = (dxHero / distH) * pSpeed;
-              const pvz = (dzHero / distH) * pSpeed;
+              const pvx = (dxHero / dist3D) * pSpeed;
+              const pvy = (aimY / dist3D) * pSpeed;
+              const pvz = (dzHero / dist3D) * pSpeed;
+              const boltColor = m.type === 'minotaur_brute' ? 0xf97316 : 0xef4444;
               this.spawnProjectile({
                 fromPlayer: false,
                 x: px,
                 y: mFireY,
                 z: pz,
                 vx: pvx,
+                vy: pvy,
                 vz: pvz,
                 damage: 1,
                 shieldDamage: 1,
                 pierceLeft: 0,
-                colorHex: 0xef4444,
+                colorHex: boltColor,
               });
               if (this.worldMode === 'overworld' && this.multiplayerActive && this.hasConnectedPeers && this.isWorldAuthority()) {
                 this.emitMultiplayerPacket({
@@ -32793,14 +32819,19 @@ export class RpgWorldEngine {
                   y: Math.round(mFireY * 100) / 100,
                   z: Math.round(pz * 100) / 100,
                   vx: Math.round(pvx * 100) / 100,
-                  vy: 0,
+                  vy: Math.round(pvy * 100) / 100,
                   vz: Math.round(pvz * 100) / 100,
-                  col: 0xef4444,
+                  col: boltColor,
                   dmg: 1,
                   md: 'overworld',
                 });
               }
-              m.attackCooldown = this.settings.difficulty === 'pendekar' ? 2.5 : 3.4;
+              m.attackCooldown =
+                this.settings.difficulty === 'pendekar'
+                  ? 2.1
+                  : m.isSchoolSiegeTarget
+                  ? 2.45
+                  : 3.4;
               m.attackAnimTimer = 0.3;
             }
           }
@@ -32877,7 +32908,10 @@ export class RpgWorldEngine {
           if (this.isInDesaSapaanArea(mobClamp.x, mobClamp.z)) {
             resolveCircleDesaVisualTerrain(this.archipelagoRig, mobClamp, mRad, bPreY + 0.95);
             const bGroundY = getArchipelagoGroundY(mobClamp.x, mobClamp.z);
-            const heroMinD = Math.min(2.0, 0.65 + spec.hitRadius * 0.62);
+            const heroMinD =
+              (m.lungeTimer ?? 0) > 0
+                ? 1.25
+                : Math.min(2.0, 0.65 + spec.hitRadius * 0.62);
             this.resolveDesaLivingSeparation(
               mobClamp,
               mRad,
@@ -35283,7 +35317,9 @@ export class RpgWorldEngine {
         if (!m.isCaveMob && !m.combatOnly && this.encounterGraceTimer <= 0 && !inDesa) continue;
         const spec = MONSTER_SPECS[m.type];
         const minD =
-          !m.combatOnly && inDesa
+          m.isSchoolSiegeTarget || (m.lungeTimer ?? 0) > 0
+            ? Math.min(1.55, 0.68 + spec.hitRadius * 0.5)
+            : !m.combatOnly && inDesa
             ? Math.min(2.05, 0.68 + spec.hitRadius * 0.65)
             : 0.68 + spec.hitRadius * 0.65;
         const my = m.y ?? getArchipelagoGroundY(m.x, m.z);

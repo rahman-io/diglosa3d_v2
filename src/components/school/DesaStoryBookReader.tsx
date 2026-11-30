@@ -389,7 +389,7 @@ const BookRightPageContent: React.FC<RightPageContentProps> = ({
       </div>
 
       {/* Editorial Body */}
-      <div className="min-h-0 flex-1 space-y-[2.2%] overflow-y-auto py-[1.8%] pr-1">
+      <div className="min-h-0 flex-1 space-y-[2%] overflow-hidden py-[1.4%] pr-0.5">
         <div>
           <div
             className="font-bold text-[#5e3a17]"
@@ -776,7 +776,7 @@ export const DesaStoryBookReader: React.FC<DesaStoryBookReaderProps> = ({
         <div
           className="book-perspective relative mx-auto aspect-[1182/713] select-none"
           style={{
-            width: 'min(100%, 900px, max(540px, calc((94dvh - 245px) * 1.6578)))',
+            width: 'min(100%, 900px, max(640px, calc((92dvh - 230px) * 1.6578)))',
             containerType: 'inline-size',
           }}
         >
