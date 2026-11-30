@@ -2,16 +2,20 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  FileText,
+  Feather,
   Film,
   GraduationCap,
   HelpCircle,
   Keyboard,
-  PenTool,
+  List,
+  Maximize2,
+  Minimize2,
   RotateCcw,
-  Sparkles,
+  Star,
+  Swords,
   Trophy,
   Volume2,
   X,
@@ -36,7 +40,7 @@ import { DuolingoChallengeView } from './DuolingoChallengeView';
 import { DesaStoryBookReader } from './school/DesaStoryBookReader';
 import { HandwritingNotebookSheet } from './school/HandwritingNotebookSheet';
 import { TypingWorksheetSheet } from './school/TypingWorksheetSheet';
-import { RpgBoardPanel, RpgPillButton } from './RpgUiKit';
+import { RpgPillButton } from './RpgUiKit';
 import { getDevicePerfProfile } from '../utils/devicePerf';
 
 interface DesaSchoolModalProps {
@@ -82,9 +86,16 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
 }) => {
   const desaWords = useMemo(() => getWordsForZone('desa_sapaan'), []);
   const [activeTab, setActiveTab] = useState<SchoolTab>(initialTab);
+  const [bookSourceMemory, setBookSourceMemory] = useState<'sheets' | 'study'>(
+    initialTab === 'study' ? 'study' : 'sheets',
+  );
   const [selectedCatId, setSelectedCatId] = useState<number | 'all'>('all');
   const [onlyUnmastered, setOnlyUnmastered] = useState(false);
-  const [selectedWordId, setSelectedWordId] = useState<string>(() => desaWords[0]?.id ?? 'v_0_hello');
+  const [selectedWordId, setSelectedWordId] = useState<string>(
+    () => desaWords[0]?.id ?? 'v_0_hello',
+  );
+  const [isBookFullscreen, setIsBookFullscreen] = useState(false);
+  const [bookIndexOpen, setBookIndexOpen] = useState(false);
   const sessionCompletedRef = useRef<Set<string>>(new Set());
   const bodyScrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -103,9 +114,13 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
   const [showTeacherHint, setShowTeacherHint] = useState(true);
   const [practiceFinished, setPracticeFinished] = useState(false);
 
+  const isBookTab = activeTab === 'sheets' || activeTab === 'study';
+
   useEffect(() => {
     if (!open) {
       soundEngine.stopSpeech();
+      setIsBookFullscreen(false);
+      setBookIndexOpen(false);
       if (practiceFinished) {
         setPracticeFinished(false);
         setAnsweredChallenge(null);
@@ -118,6 +133,11 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
     }
     sessionCompletedRef.current.clear();
     setActiveTab(initialTab);
+    if (initialTab === 'sheets' || initialTab === 'study') {
+      setBookSourceMemory(initialTab);
+    }
+    setIsBookFullscreen(false);
+    setBookIndexOpen(false);
     return () => {
       soundEngine.stopSpeech();
     };
@@ -201,23 +221,6 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
     setPracticeFinished(false);
   };
 
-  if (!open) return null;
-
-  const handleCloseModal = () => {
-    soundEngine.stopSpeech();
-    onClose();
-  };
-
-  const handleSwitchTab = (nextTab: SchoolTab) => {
-    if (nextTab !== activeTab) {
-      soundEngine.stopSpeech();
-    }
-    setActiveTab(nextTab);
-    if (nextTab === 'practice' && deck.length === 0) {
-      buildPracticeDeck(selectedCatId, onlyUnmastered);
-    }
-  };
-
   useEffect(() => {
     if (open && activeTab === 'practice' && deck.length === 0) {
       buildPracticeDeck(selectedCatId, onlyUnmastered);
@@ -232,6 +235,21 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (bookIndexOpen) {
+          setBookIndexOpen(false);
+          return;
+        }
+        if (isBookFullscreen) {
+          setIsBookFullscreen(false);
+          return;
+        }
+        soundEngine.stopSpeech();
+        onClose();
+        return;
+      }
+
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       const el = bodyScrollRef.current;
@@ -250,7 +268,47 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open]);
+  }, [open, bookIndexOpen, isBookFullscreen, onClose]);
+
+  if (!open) return null;
+
+  const handleCloseModal = () => {
+    soundEngine.stopSpeech();
+    setIsBookFullscreen(false);
+    setBookIndexOpen(false);
+    onClose();
+  };
+
+  const handleSwitchTab = (nextTab: SchoolTab) => {
+    if (nextTab !== activeTab) {
+      soundEngine.stopSpeech();
+    }
+    setBookIndexOpen(false);
+    if (nextTab === 'sheets' || nextTab === 'study') {
+      setBookSourceMemory(nextTab);
+    } else {
+      setIsBookFullscreen(false);
+    }
+    setActiveTab(nextTab);
+    if (nextTab === 'practice' && deck.length === 0) {
+      buildPracticeDeck(selectedCatId, onlyUnmastered);
+    }
+  };
+
+  const handleTopicSelect = (rawVal: string) => {
+    if (rawVal === 'all') {
+      setSelectedCatId('all');
+      if (activeTab === 'practice') buildPracticeDeck('all', onlyUnmastered);
+      return;
+    }
+    const nextCatId = Number(rawVal);
+    setSelectedCatId(nextCatId);
+    const firstInCat = desaWords.find(
+      (w) => w.catId === nextCatId && (!onlyUnmastered || (wordProgress[w.id]?.b ?? 0) < 3),
+    ) ?? desaWords.find((w) => w.catId === nextCatId);
+    if (firstInCat) setSelectedWordId(firstInCat.id);
+    if (activeTab === 'practice') buildPracticeDeck(nextCatId, onlyUnmastered);
+  };
 
   const recordOncePerMode = (modeKey: string, vocabId: string) => {
     const key = `${modeKey}:${vocabId}`;
@@ -292,214 +350,249 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
   const activeWordImage = activeWord ? VOCAB_IMAGE_BY_ID[activeWord.id] : undefined;
 
   const useBlurBackdrop = !getDevicePerfProfile().isLowEnd;
+  const safePlayerName = playerName || 'Hoot';
+  const sourceTitle =
+    activeTab === 'study'
+      ? 'Rak Buku'
+      : activeTab === 'sheets'
+      ? 'Buku di Meja'
+      : activeTab === 'typing'
+      ? 'Lembar Ketik'
+      : activeTab === 'handwriting'
+      ? 'Tulis Tangan'
+      : 'Ujian 6 Mode';
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain touch-pan-y bg-slate-950/86 p-2.5 sm:p-4 ${
-        useBlurBackdrop ? 'backdrop-blur-sm' : ''
+      className={`fixed inset-0 z-50 flex flex-col justify-between overflow-x-hidden overflow-y-auto overscroll-contain bg-[#060913]/72 ${
+        useBlurBackdrop ? 'backdrop-blur-md' : ''
       }`}
+      style={{
+        backgroundImage:
+          'radial-gradient(ellipse at 50% 48%, rgba(48,30,14,0.22) 0%, rgba(7,10,20,0.74) 62%, rgba(3,5,12,0.92) 100%)',
+      }}
     >
-      <div
-        className={`my-auto flex h-[min(92dvh,880px)] max-h-[94dvh] w-full flex-col overflow-hidden ${
-          activeTab === 'study' || activeTab === 'sheets' ? 'max-w-6xl' : 'max-w-5xl'
-        }`}
-      >
-        <RpgBoardPanel
-          className="flex min-h-0 flex-1 flex-col overflow-hidden text-slate-100 shadow-2xl"
-          bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-2 text-slate-100 sm:p-3"
-        >
-          {/* Header */}
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-300/25 pb-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-emerald-300/75 bg-emerald-500/20 text-emerald-200 shadow">
-                <GraduationCap className="h-4.5 w-4.5" />
-              </div>
-              <div className="min-w-0">
-                <div className="truncate text-[10px] font-black uppercase tracking-wider text-emerald-300">
-                  Sekolah Desa Sapaan · Ibu Guru Ratna
-                </div>
-                <h2 className="truncate text-xs font-black text-amber-50 sm:text-base">
-                  Belajar & Ulangi {desaWords.length} Kosakata + Penjelasan Guru
-                </h2>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {onReplayIntroVideo && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.stopSpeech();
-                    onReplayIntroVideo();
-                  }}
-                  className="inline-flex items-center gap-1 rounded-xl border border-emerald-300/45 bg-emerald-950/65 px-2.5 py-1 text-[11px] font-extrabold text-emerald-100 transition hover:bg-emerald-900/75"
-                >
-                  <Film className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Video Adab & Guru</span>
-                </button>
-              )}
-              <span className="rounded-xl border border-amber-300/40 bg-slate-900/90 px-2.5 py-1 font-mono-nums text-[11px] font-black text-amber-200">
-                Dikuasai: {masteredCount}/{desaWords.length}
+      {/* Top Bar: Minimal Floating Capsules OR Discreet Fullscreen Exit Pill */}
+      {isBookFullscreen && isBookTab ? (
+        <div className="pointer-events-none fixed right-3 top-3 z-50 flex items-center gap-2 sm:right-5 sm:top-4">
+          <div className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-slate-950/88 p-1 shadow-[0_10px_28px_rgba(0,0,0,0.65)] backdrop-blur-md">
+            <button
+              type="button"
+              onClick={() => setBookIndexOpen((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-amber-100 transition hover:bg-amber-400/15"
+              title="Buka Daftar Isi Kosakata"
+            >
+              <List className="h-3.5 w-3.5 text-amber-300" />
+              <span className="hidden sm:inline">Daftar Isi ({filteredWords.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsBookFullscreen(false)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-amber-400/15 px-3 py-1.5 text-xs font-extrabold text-amber-100 transition hover:bg-amber-400/25"
+              title="Keluar dari Layar Penuh (Esc)"
+              aria-label="Keluar dari Layar Penuh"
+            >
+              <Minimize2 className="h-3.5 w-3.5 text-amber-300" />
+              <span>Keluar Penuh</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleCloseModal}
+              aria-label="Tutup Sekolah"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-amber-300/25 bg-slate-900/90 text-amber-100 transition hover:bg-rose-950/70 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <header className="relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 pt-2.5 sm:px-6 sm:pt-3.5">
+          {/* Top-Left Capsule: Location + Player + Topik Dropdown + Filter */}
+          <div className="flex max-w-full flex-wrap items-center gap-2 rounded-full border border-amber-300/35 bg-slate-950/82 px-3 py-1.5 text-xs shadow-[0_10px_28px_rgba(0,0,0,0.5)] backdrop-blur-md">
+            <div className="flex items-center gap-2 pr-1">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-amber-300/45 bg-gradient-to-br from-amber-500/25 to-emerald-500/20 text-amber-200 shadow-inner">
+                {isBookTab ? (
+                  <BookOpen className="h-3.5 w-3.5" />
+                ) : (
+                  <GraduationCap className="h-3.5 w-3.5" />
+                )}
               </span>
-              <button
-                type="button"
-                onClick={handleCloseModal}
-                aria-label="Tutup Sekolah"
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-slate-900/80 text-slate-100 hover:bg-slate-800"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <span className="truncate font-bold text-amber-50">
+                {sourceTitle} <span className="text-amber-300/80">·</span>{' '}
+                <span className="text-amber-200">{safePlayerName}</span>
+              </span>
             </div>
-          </div>
 
-          <div className="mt-1.5 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300/30 bg-emerald-950/35 px-3 py-1 text-[11px] text-emerald-100">
-            <span>
-              <strong className="text-amber-200">Adab Murid {playerName || 'Hoot'}:</strong> Ketuk pintu, salam hormat, serta ungkapan santun{' '}
-              <span className="font-bold text-white">&ldquo;Excuse me&rdquo; · &ldquo;Please&rdquo; · &ldquo;Thank you&rdquo;</span>.
-            </span>
-          </div>
+            <span className="hidden h-4 w-px bg-amber-200/20 sm:inline-block" />
 
-          {/* Mode Tabs & Category Filter */}
-          <div className="mt-2 flex shrink-0 flex-col gap-1.5 border-b border-white/10 pb-2">
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <RpgPillButton
-                  variant={activeTab === 'sheets' ? 'green' : 'cream'}
-                  size="sm"
-                  onClick={() => handleSwitchTab('sheets')}
-                >
-                  <FileText className="h-3.5 w-3.5 shrink-0" />
-                  <span>Buku di Meja</span>
-                </RpgPillButton>
-                <RpgPillButton
-                  variant={activeTab === 'typing' ? 'gold' : 'cream'}
-                  size="sm"
-                  onClick={() => handleSwitchTab('typing')}
-                >
-                  <Keyboard className="h-3.5 w-3.5 shrink-0" />
-                  <span>Lembar Ketik</span>
-                </RpgPillButton>
-                <RpgPillButton
-                  variant={activeTab === 'handwriting' ? 'gold' : 'cream'}
-                  size="sm"
-                  onClick={() => handleSwitchTab('handwriting')}
-                >
-                  <PenTool className="h-3.5 w-3.5 shrink-0" />
-                  <span>Tulis Tangan</span>
-                </RpgPillButton>
-                <RpgPillButton
-                  variant={activeTab === 'study' ? 'green' : 'cream'}
-                  size="sm"
-                  onClick={() => handleSwitchTab('study')}
-                >
-                  <BookOpen className="h-3.5 w-3.5 shrink-0" />
-                  <span>Rak Buku</span>
-                </RpgPillButton>
-                <RpgPillButton
-                  variant={activeTab === 'practice' ? 'gold' : 'cream'}
-                  size="sm"
-                  onClick={() => handleSwitchTab('practice')}
-                >
-                  <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                  <span>Ujian 6 Mode</span>
-                </RpgPillButton>
-              </div>
-
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 bg-slate-900/75 px-2.5 py-1 text-[11px] font-bold text-slate-200">
-                <input
-                  type="checkbox"
-                  checked={onlyUnmastered}
-                  onChange={(e) => {
-                    const next = e.target.checked;
-                    setOnlyUnmastered(next);
-                    if (activeTab === 'practice') buildPracticeDeck(selectedCatId, next);
-                  }}
-                  className="accent-emerald-400"
-                />
-                <span>Hanya yang belum dikuasai</span>
+            {/* Compact Topik Dropdown */}
+            <div className="relative flex items-center">
+              <label htmlFor="desa-topic-select" className="sr-only">
+                Pilih Topik Kosakata
               </label>
+              <select
+                id="desa-topic-select"
+                value={selectedCatId === 'all' ? 'all' : String(selectedCatId)}
+                onChange={(e) => handleTopicSelect(e.target.value)}
+                className="max-w-[175px] cursor-pointer appearance-none rounded-full border border-amber-300/25 bg-slate-900/90 py-1 pl-3 pr-7 text-[11px] font-bold text-amber-100 transition hover:border-amber-300/55 focus:border-amber-300 focus:outline-none sm:max-w-[230px]"
+              >
+                <option value="all" className="bg-slate-950 text-amber-100">
+                  Topik: Semua ({desaWords.length})
+                </option>
+                {DESA_SCHOOL_TOPICS.map((topic) => {
+                  const count = desaWords.filter((w) => w.catId === topic.catId).length;
+                  return (
+                    <option
+                      key={topic.catId}
+                      value={String(topic.catId)}
+                      className="bg-slate-950 text-amber-100"
+                    >
+                      Topik: {topic.titleId} ({count})
+                    </option>
+                  );
+                })}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-amber-300/85" />
             </div>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {/* Subtle Unmastered Filter Toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                const next = !onlyUnmastered;
+                setOnlyUnmastered(next);
+                if (activeTab === 'practice') buildPracticeDeck(selectedCatId, next);
+              }}
+              aria-pressed={onlyUnmastered}
+              title="Tampilkan hanya kosakata yang belum dikuasai"
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+                onlyUnmastered
+                  ? 'border-emerald-300/70 bg-emerald-500/25 text-emerald-100'
+                  : 'border-white/15 bg-slate-900/75 text-slate-300 hover:border-amber-300/40 hover:text-amber-100'
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  onlyUnmastered ? 'bg-emerald-300' : 'bg-slate-500'
+                }`}
+              />
+              <span className="hidden md:inline">Belum Dikuasai</span>
+              <span className="md:hidden">Belum</span>
+            </button>
+
+            {onReplayIntroVideo && (
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedCatId('all');
-                  if (activeTab === 'practice') buildPracticeDeck('all', onlyUnmastered);
+                  soundEngine.stopSpeech();
+                  onReplayIntroVideo();
                 }}
-                className={`shrink-0 rounded-xl border px-2.5 py-1 text-[11px] font-black transition ${
-                  selectedCatId === 'all'
-                    ? 'border-amber-300 bg-amber-500/25 text-amber-100'
-                    : 'border-white/15 bg-slate-900/70 text-slate-300 hover:bg-slate-800'
-                }`}
+                title="Putar ulang Video Adab & Penjelasan Guru"
+                className="inline-flex items-center gap-1 rounded-full border border-emerald-300/35 bg-emerald-950/65 px-2.5 py-1 text-[11px] font-bold text-emerald-100 transition hover:bg-emerald-900/80"
               >
-                Semua ({desaWords.length})
+                <Film className="h-3.5 w-3.5 text-emerald-300" />
+                <span className="hidden lg:inline">Video Adab</span>
               </button>
-              {DESA_SCHOOL_TOPICS.map((topic) => {
-                const count = desaWords.filter((w) => w.catId === topic.catId).length;
-                const active = selectedCatId === topic.catId;
-                return (
-                  <button
-                    key={topic.catId}
-                    type="button"
-                    onClick={() => {
-                      setSelectedCatId(topic.catId);
-                      const firstInCat = desaWords.find((w) => w.catId === topic.catId);
-                      if (firstInCat) setSelectedWordId(firstInCat.id);
-                      if (activeTab === 'practice') buildPracticeDeck(topic.catId, onlyUnmastered);
-                    }}
-                    className={`shrink-0 rounded-xl border px-2.5 py-1 text-[11px] font-bold transition ${
-                      active
-                        ? 'border-emerald-300 bg-emerald-500/25 text-emerald-100'
-                        : 'border-white/15 bg-slate-900/70 text-slate-300 hover:bg-slate-800'
-                    }`}
-                  >
-                    {topic.titleId} ({count})
-                  </button>
-                );
-              })}
-            </div>
+            )}
           </div>
 
-          {/* Body */}
+          {/* Top-Right Capsule: Daftar Isi + Dikuasai + Full Screen + Close */}
+          <div className="flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-slate-950/82 px-2.5 py-1.5 text-xs shadow-[0_10px_28px_rgba(0,0,0,0.5)] backdrop-blur-md">
+            {isBookTab && (
+              <button
+                type="button"
+                onClick={() => setBookIndexOpen((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-extrabold transition ${
+                  bookIndexOpen
+                    ? 'border-amber-300 bg-amber-400/25 text-amber-50'
+                    : 'border-amber-300/25 bg-slate-900/80 text-amber-100 hover:border-amber-300/55 hover:bg-slate-800/90'
+                }`}
+              >
+                <List className="h-3.5 w-3.5 text-amber-300" />
+                <span>Daftar Isi ({filteredWords.length})</span>
+              </button>
+            )}
+
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/25 bg-slate-900/75 px-3 py-1 font-mono-nums text-[11px] font-black text-amber-100">
+              <span className="hidden sm:inline text-slate-300 font-bold">Dikuasai:</span>
+              <span>
+                {masteredCount}/{desaWords.length}
+              </span>
+              <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
+            </span>
+
+            {isBookTab && (
+              <button
+                type="button"
+                onClick={() => setIsBookFullscreen(true)}
+                title="Perbesar Buku Layar Penuh (Sembunyikan menu lain)"
+                aria-label="Layar Penuh Buku"
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-amber-500/15 px-2.5 py-1 text-[11px] font-extrabold text-amber-100 transition hover:border-amber-300/70 hover:bg-amber-500/28"
+              >
+                <Maximize2 className="h-3.5 w-3.5 text-amber-300" />
+                <span className="hidden md:inline">Layar Penuh</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleCloseModal}
+              aria-label="Tutup Sekolah"
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-amber-300/30 bg-slate-900/90 text-amber-100 transition hover:border-rose-400/60 hover:bg-rose-950/75 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </header>
+      )}
+
+      {/* Main Spatial Center Stage */}
+      <main
+        className={`relative z-10 flex min-h-0 flex-1 items-center justify-center px-2 sm:px-6 ${
+          isBookFullscreen && isBookTab ? 'py-2 sm:py-3' : 'py-1.5 sm:py-2'
+        }`}
+      >
+        {isBookTab ? (
+          <DesaStoryBookReader
+            words={filteredWords}
+            activeWordId={
+              activeWord?.id ?? filteredWords[0]?.id ?? desaWords[0]?.id ?? 'v_0_hello'
+            }
+            characterId={characterId}
+            bookSource={activeTab === 'sheets' ? 'desk' : 'shelf'}
+            isFullscreen={isBookFullscreen}
+            indexOpen={bookIndexOpen}
+            onCloseIndex={() => setBookIndexOpen(false)}
+            wordProgress={wordProgress}
+            onSelectWord={(vocabId) => setSelectedWordId(vocabId)}
+            onMarkRead={(vocabId) => recordOncePerMode('read', vocabId)}
+          />
+        ) : (
           <div
             ref={bodyScrollRef}
             tabIndex={0}
-            className="mt-2 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y pr-1.5 focus:outline-none [scrollbar-gutter:stable] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-slate-950/55 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-amber-400/65 hover:[&::-webkit-scrollbar-thumb]:bg-amber-300/90"
+            className="max-h-full w-full max-w-5xl overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y rounded-2xl border border-amber-300/30 bg-slate-950/88 p-3 text-slate-100 shadow-[0_24px_64px_rgba(0,0,0,0.75)] backdrop-blur-md focus:outline-none sm:p-5 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-slate-950/55 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-amber-400/65 hover:[&::-webkit-scrollbar-thumb]:bg-amber-300/90"
           >
-            {activeTab === 'sheets' ? (
-              <DesaStoryBookReader
-                words={filteredWords}
-                activeWordId={activeWord?.id ?? filteredWords[0]?.id ?? desaWords[0]?.id ?? 'v_0_hello'}
-                playerName={playerName}
-                characterId={characterId}
-                bookSource="desk"
-                wordProgress={wordProgress}
-                onSelectWord={(vocabId) => setSelectedWordId(vocabId)}
-                onMarkRead={(vocabId) => recordOncePerMode('read', vocabId)}
-                onStartPractice={() => {
-                  setActiveTab('practice');
-                  buildPracticeDeck(selectedCatId, onlyUnmastered);
-                }}
-              />
-            ) : activeTab === 'typing' && activeWord ? (
+            {activeTab === 'typing' && activeWord ? (
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/30 bg-slate-900/80 px-3 py-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/25 bg-slate-900/80 px-3 py-2 text-xs">
                   <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
-                    {(filteredWords.length > 0 ? filteredWords : desaWords).slice(0, 12).map((w) => (
-                      <button
-                        key={w.id}
-                        type="button"
-                        onClick={() => setSelectedWordId(w.id)}
-                        className={`shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                          activeWord.id === w.id
-                            ? 'border-amber-300 bg-amber-500/25 text-amber-100'
-                            : 'border-white/15 bg-slate-950/70 text-slate-300 hover:bg-slate-800'
-                        }`}
-                      >
-                        {w.meaningId}
-                      </button>
-                    ))}
+                    {(filteredWords.length > 0 ? filteredWords : desaWords)
+                      .slice(0, 12)
+                      .map((w) => (
+                        <button
+                          key={w.id}
+                          type="button"
+                          onClick={() => setSelectedWordId(w.id)}
+                          className={`shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                            activeWord.id === w.id
+                              ? 'border-amber-300 bg-amber-500/25 text-amber-100'
+                              : 'border-white/15 bg-slate-950/70 text-slate-300 hover:bg-slate-800'
+                          }`}
+                        >
+                          {w.meaningId}
+                        </button>
+                      ))}
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <button
@@ -531,22 +624,24 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
               </div>
             ) : activeTab === 'handwriting' && activeWord ? (
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/30 bg-slate-900/80 px-3 py-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/25 bg-slate-900/80 px-3 py-2 text-xs">
                   <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
-                    {(filteredWords.length > 0 ? filteredWords : desaWords).slice(0, 12).map((w) => (
-                      <button
-                        key={w.id}
-                        type="button"
-                        onClick={() => setSelectedWordId(w.id)}
-                        className={`shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                          activeWord.id === w.id
-                            ? 'border-amber-300 bg-amber-500/25 text-amber-100'
-                            : 'border-white/15 bg-slate-950/70 text-slate-300 hover:bg-slate-800'
-                        }`}
-                      >
-                        {w.word}
-                      </button>
-                    ))}
+                    {(filteredWords.length > 0 ? filteredWords : desaWords)
+                      .slice(0, 12)
+                      .map((w) => (
+                        <button
+                          key={w.id}
+                          type="button"
+                          onClick={() => setSelectedWordId(w.id)}
+                          className={`shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                            activeWord.id === w.id
+                              ? 'border-amber-300 bg-amber-500/25 text-amber-100'
+                              : 'border-white/15 bg-slate-950/70 text-slate-300 hover:bg-slate-800'
+                          }`}
+                        >
+                          {w.word}
+                        </button>
+                      ))}
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <button
@@ -575,21 +670,6 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
                   onNextWord={() => stepActiveWord(1)}
                 />
               </div>
-            ) : activeTab === 'study' ? (
-              <DesaStoryBookReader
-                words={filteredWords}
-                activeWordId={activeWord?.id ?? filteredWords[0]?.id ?? desaWords[0]?.id ?? 'v_0_hello'}
-                playerName={playerName}
-                characterId={characterId}
-                bookSource="shelf"
-                wordProgress={wordProgress}
-                onSelectWord={(vocabId) => setSelectedWordId(vocabId)}
-                onMarkRead={(vocabId) => recordOncePerMode('read', vocabId)}
-                onStartPractice={() => {
-                  setActiveTab('practice');
-                  buildPracticeDeck(selectedCatId, onlyUnmastered);
-                }}
-              />
             ) : practiceFinished ? (
               <div className="mx-auto max-w-xl space-y-3 rounded-2xl border border-emerald-300/45 bg-slate-900/90 p-5 text-center">
                 <Trophy className="mx-auto h-12 w-12 text-amber-300" />
@@ -597,9 +677,10 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
                   Sesi Belajar Sekolah Desa Selesai!
                 </h3>
                 <p className="text-xs text-slate-200 sm:text-sm">
-                  Kamu menjawab benar <span className="font-black text-emerald-300">{deckCorrect}</span> dari{' '}
-                  <span className="font-black text-amber-200">{deck.length}</span> tantangan. Terus ulangi{' '}
-                  {desaWords.length} kosakata Desa Sapaan agar penguasaanmu makin mantap!
+                  Kamu menjawab benar{' '}
+                  <span className="font-black text-emerald-300">{deckCorrect}</span> dari{' '}
+                  <span className="font-black text-amber-200">{deck.length}</span> tantangan. Terus
+                  ulangi {desaWords.length} kosakata Desa Sapaan agar penguasaanmu makin mantap!
                 </p>
                 <div className="flex flex-wrap justify-center gap-2 pt-2">
                   <RpgPillButton
@@ -610,9 +691,13 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
                     <RotateCcw className="h-4 w-4" />
                     <span>Latihan Sesi Baru</span>
                   </RpgPillButton>
-                  <RpgPillButton variant="cream" size="sm" onClick={() => handleSwitchTab('study')}>
+                  <RpgPillButton
+                    variant="cream"
+                    size="sm"
+                    onClick={() => handleSwitchTab(bookSourceMemory)}
+                  >
                     <BookOpen className="h-4 w-4" />
-                    <span>Kembali ke Catatan Guru</span>
+                    <span>Kembali ke Buku</span>
                   </RpgPillButton>
                 </div>
               </div>
@@ -621,10 +706,13 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
                 <div className="space-y-2.5 lg:col-span-7">
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/15 bg-slate-900/80 px-3 py-2 text-xs">
                     <span className="font-black text-amber-200">
-                      Soal {deckIdx + 1}/{deck.length} · {CHALLENGE_MODE_LABEL[currentChallenge.type]}
+                      Soal {deckIdx + 1}/{deck.length} ·{' '}
+                      {CHALLENGE_MODE_LABEL[currentChallenge.type]}
                     </span>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono-nums font-black text-emerald-300">Benar: {deckCorrect}</span>
+                      <span className="font-mono-nums font-black text-emerald-300">
+                        Benar: {deckCorrect}
+                      </span>
                       <button
                         type="button"
                         onClick={() => buildPracticeDeck(selectedCatId, onlyUnmastered)}
@@ -688,14 +776,17 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
                             }
                           }}
                         >
-                          <span>{deckIdx + 1 < deck.length ? 'Soal Berikutnya →' : 'Lihat Hasil Belajar'}</span>
+                          <span>
+                            {deckIdx + 1 < deck.length ? 'Soal Berikutnya →' : 'Lihat Hasil Belajar'}
+                          </span>
                         </RpgPillButton>
                       </div>
                     )}
                   </div>
                   {practiceFallbackReview && (
                     <div className="rounded-xl border border-emerald-300/30 bg-emerald-950/35 px-3 py-1.5 text-[11px] font-bold text-emerald-200">
-                      Semua kosakata pada topik ini sudah dikuasai! Sesi ini memutar ulang materi pemantapan.
+                      Semua kosakata pada topik ini sudah dikuasai! Sesi ini memutar ulang materi
+                      pemantapan.
                     </div>
                   )}
                 </div>
@@ -742,9 +833,8 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
                                 <div className="flex flex-wrap gap-1">
                                   {currentChallenge.pairs.map((pair) => {
                                     const isActivePair = activeReviewVocabId === pair.vocabId;
-                                    const hadMistake = answeredChallenge.mistakeVocabIds?.includes(
-                                      pair.vocabId,
-                                    );
+                                    const hadMistake =
+                                      answeredChallenge.mistakeVocabIds?.includes(pair.vocabId);
                                     return (
                                       <button
                                         key={pair.vocabId}
@@ -776,7 +866,8 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
                                   }`}
                                 />
                                 <span>
-                                  Pembahasan: {currentChallengeWord.word} ({currentChallengeWord.meaningId})
+                                  Pembahasan: {currentChallengeWord.word} (
+                                  {currentChallengeWord.meaningId})
                                 </span>
                               </div>
                               <button
@@ -791,23 +882,31 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
                             <p className="font-mono text-[11px] text-sky-200">
                               {currentChallengeExp.wordTypeId} · {currentChallengeWord.phonetic}
                             </p>
-                            <p className="leading-relaxed text-emerald-50">{currentChallengeExp.explanationId}</p>
+                            <p className="leading-relaxed text-emerald-50">
+                              {currentChallengeExp.explanationId}
+                            </p>
                             <p className="rounded-lg bg-amber-950/50 p-2 text-[11px] text-amber-100">
-                              <span className="font-black">Tips Guru:</span> {currentChallengeExp.usageTipId}
+                              <span className="font-black">Tips Guru:</span>{' '}
+                              {currentChallengeExp.usageTipId}
                             </p>
                             <div className="text-[11px] text-slate-300">
                               <span className="font-bold text-white">Contoh:</span> &ldquo;
-                              {currentChallengeExp.exampleEn}&rdquo; ({currentChallengeExp.exampleId})
+                              {currentChallengeExp.exampleEn}&rdquo; (
+                              {currentChallengeExp.exampleId})
                             </div>
                           </div>
                         ) : (
                           currentChallengeExp && (
                             <div className="rounded-xl border border-sky-300/25 bg-sky-950/35 p-2.5 text-sky-100">
-                              <div className="font-black text-sky-200">Petunjuk Guru Sebelum Menjawab</div>
-                              <p className="mt-1 leading-relaxed">{currentChallengeExp.usageTipId}</p>
+                              <div className="font-black text-sky-200">
+                                Petunjuk Guru Sebelum Menjawab
+                              </div>
+                              <p className="mt-1 leading-relaxed">
+                                {currentChallengeExp.usageTipId}
+                              </p>
                               <p className="mt-1 text-[10px] text-sky-200/80">
-                                Penjelasan lengkap kata & contoh kalimat otomatis muncul setelah kamu menjawab soal
-                                ini.
+                                Penjelasan lengkap kata & contoh kalimat otomatis muncul setelah
+                                kamu menjawab soal ini.
                               </p>
                             </div>
                           )
@@ -819,8 +918,70 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
               </div>
             ) : null}
           </div>
-        </RpgBoardPanel>
-      </div>
+        )}
+      </main>
+
+      {/* Bottom Floating Mode Dock (Hidden in Book Fullscreen Mode) */}
+      {!(isBookFullscreen && isBookTab) && (
+        <footer className="relative z-30 flex shrink-0 justify-center px-3 pb-2.5 sm:px-6 sm:pb-3.5">
+          <nav
+            aria-label="Mode Belajar Sekolah Desa"
+            className="flex flex-wrap items-center justify-center gap-1 rounded-2xl border border-amber-300/35 bg-slate-950/88 p-1.5 shadow-[0_14px_34px_rgba(0,0,0,0.62)] backdrop-blur-md"
+          >
+            <button
+              type="button"
+              onClick={() => handleSwitchTab(bookSourceMemory)}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition sm:px-4 ${
+                isBookTab
+                  ? 'border border-[#ffe7a8]/70 bg-gradient-to-b from-[#f3d48f] to-[#caa052] text-[#2b1704] shadow-[0_4px_14px_rgba(234,179,8,0.3)]'
+                  : 'text-amber-100/85 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5 shrink-0" />
+              <span>Buku</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSwitchTab('typing')}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition sm:px-4 ${
+                activeTab === 'typing'
+                  ? 'border border-[#ffe7a8]/70 bg-gradient-to-b from-[#f3d48f] to-[#caa052] text-[#2b1704] shadow-[0_4px_14px_rgba(234,179,8,0.3)]'
+                  : 'text-amber-100/85 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <Keyboard className="h-3.5 w-3.5 shrink-0" />
+              <span>Lembar Ketik</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSwitchTab('handwriting')}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition sm:px-4 ${
+                activeTab === 'handwriting'
+                  ? 'border border-[#ffe7a8]/70 bg-gradient-to-b from-[#f3d48f] to-[#caa052] text-[#2b1704] shadow-[0_4px_14px_rgba(234,179,8,0.3)]'
+                  : 'text-amber-100/85 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <Feather className="h-3.5 w-3.5 shrink-0" />
+              <span>Tulis Tangan</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSwitchTab('practice')}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition sm:px-4 ${
+                activeTab === 'practice'
+                  ? 'border border-[#ffe7a8]/70 bg-gradient-to-b from-[#f3d48f] to-[#caa052] text-[#2b1704] shadow-[0_4px_14px_rgba(234,179,8,0.3)]'
+                  : 'text-amber-100/85 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <Swords className="h-3.5 w-3.5 shrink-0" />
+              <span>Ujian 6 Mode</span>
+            </button>
+          </nav>
+        </footer>
+      )}
     </div>
   );
 };
