@@ -213,7 +213,12 @@ export async function inspectLocalCache(
         missingAssets.push(entry);
         continue;
       }
-      if (entry.kind === 'ui' || entry.kind === 'image' || entry.kind === 'audio') {
+      if (
+        entry.kind === 'ui' ||
+        entry.kind === 'image' ||
+        entry.kind === 'audio' ||
+        entry.kind === 'bundle'
+      ) {
         const matched = await cache.match(new Request(absUrl)).catch(() => undefined);
         const ctype = (matched?.headers.get('Content-Type') || '').toLowerCase();
         if (!matched || ctype.includes('text/html')) {
@@ -323,6 +328,9 @@ async function fetchAssetAndCache(
   }
   if (entry.kind === 'audio' && lowerContentType.includes('text/html')) {
     throw new Error(`Respons audio tidak valid (${contentType}) untuk ${entry.url}`);
+  }
+  if (entry.kind === 'bundle' && lowerContentType.includes('text/html')) {
+    throw new Error(`Respons modul tidak valid (${contentType}) untuk ${entry.url}`);
   }
   let finalResponse: Response;
 

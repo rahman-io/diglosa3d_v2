@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { RotateCw, Smartphone } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
@@ -98,72 +98,73 @@ import {
   updateRoomGroupName,
 } from './services/multiplayerRoomService';
 import { generateRandomWaveSeed, rollRandomWaveCount } from './utils/waveSeed';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 
-const TitleScreen = lazy(() =>
+const TitleScreen = lazyWithRetry(() =>
   import('./components/TitleScreen').then((m) => ({ default: m.TitleScreen })),
 );
-const RpgHud = lazy(() =>
+const RpgHud = lazyWithRetry(() =>
   import('./components/RpgHud').then((m) => ({ default: m.RpgHud })),
 );
-const BattleQuizModal = lazy(() =>
+const BattleQuizModal = lazyWithRetry(() =>
   import('./components/BattleQuizModal').then((m) => ({ default: m.BattleQuizModal })),
 );
-const CaveCraftingModal = lazy(() =>
+const CaveCraftingModal = lazyWithRetry(() =>
   import('./components/CaveCraftingModal').then((m) => ({ default: m.CaveCraftingModal })),
 );
-const CaveSealModal = lazy(() =>
+const CaveSealModal = lazyWithRetry(() =>
   import('./components/CaveSealModal').then((m) => ({ default: m.CaveSealModal })),
 );
-const DesaSchoolModal = lazy(() =>
+const DesaSchoolModal = lazyWithRetry(() =>
   import('./components/DesaSchoolModal').then((m) => ({ default: m.DesaSchoolModal })),
 );
-const GameOverModal = lazy(() =>
+const GameOverModal = lazyWithRetry(() =>
   import('./components/GameOverModal').then((m) => ({ default: m.GameOverModal })),
 );
-const IeltsAcademyModal = lazy(() =>
+const IeltsAcademyModal = lazyWithRetry(() =>
   import('./components/IeltsAcademyModal').then((m) => ({ default: m.IeltsAcademyModal })),
 );
-const IslandPaywallModal = lazy(() =>
+const IslandPaywallModal = lazyWithRetry(() =>
   import('./components/IslandPaywallModal').then((m) => ({ default: m.IslandPaywallModal })),
 );
-const LeaderboardModal = lazy(() =>
+const LeaderboardModal = lazyWithRetry(() =>
   import('./components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal })),
 );
-const LearningModeModal = lazy(() =>
+const LearningModeModal = lazyWithRetry(() =>
   import('./components/LearningModeModal').then((m) => ({ default: m.LearningModeModal })),
 );
-const MultiplayerHudOverlay = lazy(() =>
+const MultiplayerHudOverlay = lazyWithRetry(() =>
   import('./components/MultiplayerHudOverlay').then((m) => ({
     default: m.MultiplayerHudOverlay,
   })),
 );
-const NpcDialogueModal = lazy(() =>
+const NpcDialogueModal = lazyWithRetry(() =>
   import('./components/NpcDialogueModal').then((m) => ({ default: m.NpcDialogueModal })),
 );
-const PlayLobbyModal = lazy(() =>
+const PlayLobbyModal = lazyWithRetry(() =>
   import('./components/PlayLobbyModal').then((m) => ({ default: m.PlayLobbyModal })),
 );
-const ProfileModal = lazy(() =>
+const ProfileModal = lazyWithRetry(() =>
   import('./components/ProfileModal').then((m) => ({ default: m.ProfileModal })),
 );
-const ResumeCountdownOverlay = lazy(() =>
+const ResumeCountdownOverlay = lazyWithRetry(() =>
   import('./components/ResumeCountdownOverlay').then((m) => ({
     default: m.ResumeCountdownOverlay,
   })),
 );
-const ResumeSessionModal = lazy(() =>
+const ResumeSessionModal = lazyWithRetry(() =>
   import('./components/ResumeSessionModal').then((m) => ({ default: m.ResumeSessionModal })),
 );
-const RetryConfirmModal = lazy(() =>
+const RetryConfirmModal = lazyWithRetry(() =>
   import('./components/RetryConfirmModal').then((m) => ({ default: m.RetryConfirmModal })),
 );
-const RpgSideModals = lazy(() =>
+const RpgSideModals = lazyWithRetry(() =>
   import('./components/RpgSideModals').then((m) => ({ default: m.RpgSideModals })),
 );
-const StoryOverlayModal = lazy(() =>
+const StoryOverlayModal = lazyWithRetry(() =>
   import('./components/StoryOverlayModal').then((m) => ({ default: m.StoryOverlayModal })),
 );
-const VsMatchIntroModal = lazy(() =>
+const VsMatchIntroModal = lazyWithRetry(() =>
   import('./components/VsMatchIntroModal').then((m) => ({ default: m.VsMatchIntroModal })),
 );
 import {

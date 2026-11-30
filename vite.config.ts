@@ -71,7 +71,12 @@ export default defineConfig(() => {
             '**/assets/aistudio/image_43c655bd.png',
           ],
           navigateFallback: 'index.html',
-          navigateFallbackDenylist: [/offline-manifest\.json/, /^\/api\//],
+          navigateFallbackDenylist: [
+            /offline-manifest\.json/,
+            /^\/api\//,
+            /\/assets\//,
+            /\.(?:js|css|mjs|map|json|png|jpe?g|webp|svg|ico|mp3|woff2?)$/i,
+          ],
           runtimeCaching: [
             {
               urlPattern: /\/offline-manifest\.json/i,
@@ -95,7 +100,9 @@ export default defineConfig(() => {
             },
             {
               urlPattern: ({ sameOrigin, url }) =>
-                sameOrigin && url.pathname.includes('/assets/') && !/\.mp3$/i.test(url.pathname),
+                sameOrigin &&
+                url.pathname.includes('/assets/') &&
+                /\.(?:png|jpe?g|webp|svg|ico|woff2?)$/i.test(url.pathname),
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'diglosa-offline-assets-v3',
