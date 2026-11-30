@@ -5,17 +5,14 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Feather,
   Film,
   GraduationCap,
   HelpCircle,
-  Keyboard,
   List,
   Maximize2,
   Minimize2,
   RotateCcw,
   Star,
-  Swords,
   Trophy,
   Volume2,
   X,
@@ -931,52 +928,80 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
             <button
               type="button"
               onClick={() => handleSwitchTab(bookSourceMemory)}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition sm:px-4 ${
+              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition sm:px-4 ${
                 isBookTab
                   ? 'border border-[#ffe7a8]/70 bg-gradient-to-b from-[#f3d48f] to-[#caa052] text-[#2b1704] shadow-[0_4px_14px_rgba(234,179,8,0.3)]'
                   : 'text-amber-100/85 hover:bg-white/10 hover:text-white'
               }`}
             >
-              <BookOpen className="h-3.5 w-3.5 shrink-0" />
+              <img
+                src={
+                  bookSourceMemory === 'study'
+                    ? './assets/ui/btn_school_shelf.png'
+                    : './assets/ui/btn_school_book.png'
+                }
+                alt=""
+                aria-hidden="true"
+                className="h-5 w-5 shrink-0 object-contain drop-shadow"
+                draggable={false}
+              />
               <span>Buku</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleSwitchTab('typing')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition sm:px-4 ${
+              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition sm:px-4 ${
                 activeTab === 'typing'
                   ? 'border border-[#ffe7a8]/70 bg-gradient-to-b from-[#f3d48f] to-[#caa052] text-[#2b1704] shadow-[0_4px_14px_rgba(234,179,8,0.3)]'
                   : 'text-amber-100/85 hover:bg-white/10 hover:text-white'
               }`}
             >
-              <Keyboard className="h-3.5 w-3.5 shrink-0" />
+              <img
+                src="./assets/ui/btn_school_type.png"
+                alt=""
+                aria-hidden="true"
+                className="h-5 w-5 shrink-0 object-contain drop-shadow"
+                draggable={false}
+              />
               <span>Lembar Ketik</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleSwitchTab('handwriting')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition sm:px-4 ${
+              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition sm:px-4 ${
                 activeTab === 'handwriting'
                   ? 'border border-[#ffe7a8]/70 bg-gradient-to-b from-[#f3d48f] to-[#caa052] text-[#2b1704] shadow-[0_4px_14px_rgba(234,179,8,0.3)]'
                   : 'text-amber-100/85 hover:bg-white/10 hover:text-white'
               }`}
             >
-              <Feather className="h-3.5 w-3.5 shrink-0" />
+              <img
+                src="./assets/ui/btn_school_write.png"
+                alt=""
+                aria-hidden="true"
+                className="h-5 w-5 shrink-0 object-contain drop-shadow"
+                draggable={false}
+              />
               <span>Tulis Tangan</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleSwitchTab('practice')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition sm:px-4 ${
+              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition sm:px-4 ${
                 activeTab === 'practice'
                   ? 'border border-[#ffe7a8]/70 bg-gradient-to-b from-[#f3d48f] to-[#caa052] text-[#2b1704] shadow-[0_4px_14px_rgba(234,179,8,0.3)]'
                   : 'text-amber-100/85 hover:bg-white/10 hover:text-white'
               }`}
             >
-              <Swords className="h-3.5 w-3.5 shrink-0" />
+              <img
+                src="./assets/ui/btn_school_quiz.png"
+                alt=""
+                aria-hidden="true"
+                className="h-5 w-5 shrink-0 object-contain drop-shadow"
+                draggable={false}
+              />
               <span>Ujian 6 Mode</span>
             </button>
           </nav>

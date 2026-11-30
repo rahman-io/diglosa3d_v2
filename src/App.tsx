@@ -3149,6 +3149,7 @@ function DiglosaRpgApp() {
               onSetPlaneFireHeld={(held) => engineRef.current?.setPlaneFireHeld(held)}
               tutorialRunKey={hudTutorialRunKey}
               suppressTutorial={
+                hud.worldMode === 'school' ||
                 Boolean(resumeCountdown) ||
                 Boolean(vsIntroData) ||
                 Boolean(activeBattle) ||

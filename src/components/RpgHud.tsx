@@ -260,6 +260,12 @@ interface RpgHudProps {
   suppressTutorial?: boolean;
 }
 
+const persistedHudTutorialState = {
+  lastRunKey: 0,
+  stepIdx: 0,
+  dismissed: true,
+};
+
 const ResilientMedallionImg: React.FC<{
   src: string;
   className?: string;
@@ -432,12 +438,15 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
     return scheduleWeaponThumbnails((thumbs) => setWeaponThumbs(thumbs));
   }, [weaponThumbs]);
   const [showInfoHud, setShowInfoHud] = useState(false);
-  const [tutorialDismissed, setTutorialDismissed] = useState(true);
-  const [tutorialStepIdx, setTutorialStepIdx] = useState(0);
+  const [tutorialDismissed, setTutorialDismissed] = useState(
+    () => persistedHudTutorialState.dismissed,
+  );
+  const [tutorialStepIdx, setTutorialStepIdx] = useState(
+    () => persistedHudTutorialState.stepIdx,
+  );
   const [tutorialJustDone, setTutorialJustDone] = useState(false);
   const tutorialAdvancingRef = useRef(false);
   const tutorialAdvanceTimerRef = useRef<number | null>(null);
-  const lastTutorialKeyRef = useRef<number>(0);
   const [floatingOrigin, setFloatingOrigin] = useState<{ x: number; y: number } | null>(null);
   const knobImgRef = useRef<HTMLImageElement | null>(null);
   const lastStickMoveRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
@@ -548,8 +557,10 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
   }, [hud.phase]);
 
   useEffect(() => {
-    if (tutorialRunKey > 0 && tutorialRunKey !== lastTutorialKeyRef.current) {
-      lastTutorialKeyRef.current = tutorialRunKey;
+    if (tutorialRunKey > 0 && tutorialRunKey !== persistedHudTutorialState.lastRunKey) {
+      persistedHudTutorialState.lastRunKey = tutorialRunKey;
+      persistedHudTutorialState.stepIdx = 0;
+      persistedHudTutorialState.dismissed = false;
       if (tutorialAdvanceTimerRef.current !== null) {
         window.clearTimeout(tutorialAdvanceTimerRef.current);
         tutorialAdvanceTimerRef.current = null;
@@ -579,6 +590,8 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
     !tutorialDismissed &&
     !suppressTutorial &&
     hud.phase === 'playing' &&
+    hud.worldMode !== 'school' &&
+    hud.worldMode !== 'academy' &&
     !inCar &&
     !inPlane &&
     tutorialStepIdx < tutorialSteps.length;
@@ -598,7 +611,9 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
       setTutorialJustDone(false);
       setTutorialStepIdx((prev) => {
         const next = prev + 1;
+        persistedHudTutorialState.stepIdx = next;
         if (next >= tutorialSteps.length) {
+          persistedHudTutorialState.dismissed = true;
           setTutorialDismissed(true);
         }
         return next;
@@ -612,6 +627,7 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
       tutorialAdvanceTimerRef.current = null;
     }
     tutorialAdvancingRef.current = false;
+    persistedHudTutorialState.dismissed = true;
     setTutorialJustDone(false);
     setTutorialDismissed(true);
   };
@@ -2794,15 +2810,24 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
         )}
 
         {hud.worldMode === 'school' && hud.nearSchoolDesk && (
-          <div className="flex flex-col items-end gap-1.5">
-            <div className="flex items-center gap-1.5">
+          <div className="flex flex-col items-end gap-2">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => (onOpenDesaSchoolTab ? onOpenDesaSchoolTab('typing') : onPrimaryAction())}
                 title="Buka Lembar Ketik"
-                className="rounded-xl border border-amber-300/75 bg-slate-950/92 px-2.5 py-1 text-[10px] font-black text-amber-200 shadow-md transition-transform hover:scale-105 active:scale-95"
+                aria-label="Buka Lembar Ketik"
+                className="relative flex h-[48px] w-[48px] items-center justify-center rounded-full shadow-[0_5px_14px_rgba(56,189,248,0.46)] transition-transform hover:scale-105 active:scale-90 sm:h-[54px] sm:w-[54px]"
               >
-                ⌨️ Ketik
+                <img
+                  src="./assets/ui/btn_school_type.png"
+                  alt="Lembar Ketik"
+                  className="pointer-events-none h-full w-full select-none object-contain"
+                  draggable={false}
+                />
+                <span className="pointer-events-none absolute -bottom-1 rounded-full border border-cyan-300/75 bg-slate-950/95 px-1.5 text-[9px] font-black leading-tight text-cyan-200 shadow">
+                  Ketik
+                </span>
               </button>
               <button
                 type="button"
@@ -2810,19 +2835,36 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
                   onOpenDesaSchoolTab ? onOpenDesaSchoolTab('handwriting') : onPrimaryAction()
                 }
                 title="Buka Buku Tulis Tangan"
-                className="rounded-xl border border-emerald-300/75 bg-slate-950/92 px-2.5 py-1 text-[10px] font-black text-emerald-200 shadow-md transition-transform hover:scale-105 active:scale-95"
+                aria-label="Buka Buku Tulis Tangan"
+                className="relative flex h-[48px] w-[48px] items-center justify-center rounded-full shadow-[0_5px_14px_rgba(16,185,129,0.46)] transition-transform hover:scale-105 active:scale-90 sm:h-[54px] sm:w-[54px]"
               >
-                ✍️ Tulis
+                <img
+                  src="./assets/ui/btn_school_write.png"
+                  alt="Tulis Tangan"
+                  className="pointer-events-none h-full w-full select-none object-contain"
+                  draggable={false}
+                />
+                <span className="pointer-events-none absolute -bottom-1 rounded-full border border-emerald-300/75 bg-slate-950/95 px-1.5 text-[9px] font-black leading-tight text-emerald-200 shadow">
+                  Tulis
+                </span>
               </button>
             </div>
             <button
               type="button"
               onClick={() => (onOpenDesaSchoolTab ? onOpenDesaSchoolTab('sheets') : onPrimaryAction())}
               title="Buka Buku Bacaan di Meja [E]"
-              className="flex h-[52px] items-center gap-1.5 rounded-full border-2 border-amber-300 bg-gradient-to-r from-emerald-600 to-teal-700 px-3.5 text-xs font-black text-white shadow-[0_5px_16px_rgba(16,185,129,0.55)] transition-transform hover:scale-105 active:scale-90"
+              aria-label="Buka Buku Bacaan di Meja"
+              className="relative flex h-[58px] w-[58px] items-center justify-center rounded-full shadow-[0_6px_18px_rgba(245,158,11,0.52)] transition-transform hover:scale-105 active:scale-90 sm:h-[66px] sm:w-[66px]"
             >
-              <span>📖</span>
-              <span>Buku di Meja [E]</span>
+              <img
+                src="./assets/ui/btn_school_book.png"
+                alt="Buku di Meja"
+                className="pointer-events-none h-full w-full select-none object-contain"
+                draggable={false}
+              />
+              <span className="pointer-events-none absolute -bottom-1 whitespace-nowrap rounded-full border border-amber-300/80 bg-slate-950/95 px-2 text-[9px] font-black leading-tight text-amber-200 shadow">
+                Buku [E]
+              </span>
             </button>
           </div>
         )}
@@ -2832,10 +2874,18 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
             type="button"
             onClick={() => (onOpenDesaSchoolTab ? onOpenDesaSchoolTab('study') : onPrimaryAction())}
             title="Buka Rak Buku Sekolah [E]"
-            className="flex h-[52px] items-center gap-1.5 rounded-full border-2 border-amber-300 bg-amber-700/95 px-3.5 text-xs font-black text-white shadow-[0_5px_14px_rgba(245,158,11,0.55)] transition-transform hover:scale-105 active:scale-90"
+            aria-label="Buka Rak Buku Sekolah"
+            className="relative flex h-[58px] w-[58px] items-center justify-center rounded-full shadow-[0_6px_18px_rgba(16,185,129,0.52)] transition-transform hover:scale-105 active:scale-90 sm:h-[66px] sm:w-[66px]"
           >
-            <span>📚</span>
-            <span>Rak Buku [E]</span>
+            <img
+              src="./assets/ui/btn_school_shelf.png"
+              alt="Rak Buku"
+              className="pointer-events-none h-full w-full select-none object-contain"
+              draggable={false}
+            />
+            <span className="pointer-events-none absolute -bottom-1 whitespace-nowrap rounded-full border border-emerald-300/80 bg-slate-950/95 px-2 text-[9px] font-black leading-tight text-emerald-200 shadow">
+              Rak [E]
+            </span>
           </button>
         )}
 
@@ -2844,10 +2894,18 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
             type="button"
             onClick={() => (onOpenDesaSchoolTab ? onOpenDesaSchoolTab('practice') : onPrimaryAction())}
             title="Tanya & Ujian Ibu Guru Ratna [E]"
-            className="flex h-[52px] items-center gap-1.5 rounded-full border-2 border-emerald-300 bg-emerald-700/95 px-3.5 text-xs font-black text-white shadow-[0_5px_14px_rgba(16,185,129,0.55)] transition-transform hover:scale-105 active:scale-90"
+            aria-label="Ujian Ibu Guru Ratna"
+            className="relative flex h-[58px] w-[58px] items-center justify-center rounded-full shadow-[0_6px_18px_rgba(250,204,21,0.5)] transition-transform hover:scale-105 active:scale-90 sm:h-[66px] sm:w-[66px]"
           >
-            <span>👩‍🏫</span>
-            <span>Ujian Ibu Guru [E]</span>
+            <img
+              src="./assets/ui/btn_school_quiz.png"
+              alt="Ujian Ibu Guru"
+              className="pointer-events-none h-full w-full select-none object-contain"
+              draggable={false}
+            />
+            <span className="pointer-events-none absolute -bottom-1 whitespace-nowrap rounded-full border border-amber-300/80 bg-slate-950/95 px-2 text-[9px] font-black leading-tight text-amber-200 shadow">
+              Ujian [E]
+            </span>
           </button>
         )}
 
