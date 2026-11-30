@@ -9,7 +9,6 @@ import {
   GraduationCap,
   HelpCircle,
   Keyboard,
-  Lightbulb,
   PenTool,
   RotateCcw,
   Sparkles,
@@ -32,8 +31,9 @@ import {
   VOCAB_IMAGE_BY_ID,
 } from '../data/duolingoChallenges';
 import { getWordsForZone, VOCAB_BY_ID } from '../data/vocabCatalog';
-import { DesaSchoolTab, VocabEntry, WordProgress } from '../types/game';
+import { CharacterPresetId, DesaSchoolTab, VocabEntry, WordProgress } from '../types/game';
 import { DuolingoChallengeView } from './DuolingoChallengeView';
+import { DesaStoryBookReader } from './school/DesaStoryBookReader';
 import { HandwritingNotebookSheet } from './school/HandwritingNotebookSheet';
 import { PickableReadingSheets } from './school/PickableReadingSheets';
 import { TypingWorksheetSheet } from './school/TypingWorksheetSheet';
@@ -44,6 +44,7 @@ interface DesaSchoolModalProps {
   open: boolean;
   initialTab?: DesaSchoolTab;
   playerName: string;
+  characterId?: CharacterPresetId;
   wordProgress: Record<string, WordProgress>;
   onRecordWord: (
     vocabId: string,
@@ -74,6 +75,7 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
   open,
   initialTab = 'sheets',
   playerName,
+  characterId,
   wordProgress,
   onRecordWord,
   onReplayIntroVideo,
@@ -269,7 +271,11 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
         useBlurBackdrop ? 'backdrop-blur-sm' : ''
       }`}
     >
-      <div className="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden">
+      <div
+        className={`flex max-h-[94dvh] w-full flex-col overflow-hidden ${
+          activeTab === 'study' ? 'max-w-6xl' : 'max-w-5xl'
+        }`}
+      >
         <RpgBoardPanel className="flex max-h-[94dvh] flex-col overflow-hidden p-3 text-slate-100 shadow-2xl sm:p-5">
           {/* Header */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-300/25 pb-2.5">
@@ -528,164 +534,19 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
                 />
               </div>
             ) : activeTab === 'study' ? (
-              <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-                {/* Word list */}
-                <div className="space-y-2 lg:col-span-5">
-                  <div className="rounded-xl border border-emerald-300/30 bg-emerald-950/35 px-3 py-2 text-[11px] text-emerald-100">
-                    <div className="font-black text-emerald-200">
-                      Topik: {activeTopicGuide.titleId} ({activeTopicGuide.subtitleEn})
-                    </div>
-                    <p className="mt-0.5 text-emerald-100/90">{activeTopicGuide.summaryId}</p>
-                    <p className="mt-1 text-[10px] font-bold text-amber-200">
-                      Aturan Guru: {activeTopicGuide.grammarRuleId}
-                    </p>
-                  </div>
-
-                  <div className="grid max-h-[340px] grid-cols-1 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2 lg:max-h-[420px] lg:grid-cols-1">
-                    {filteredWords.length === 0 ? (
-                      <div className="rounded-xl border border-white/10 bg-slate-900/70 p-4 text-center text-xs text-slate-300">
-                        Semua kosakata di topik ini sudah kamu kuasai! Nonaktifkan centang &ldquo;Hanya yang belum
-                        dikuasai&rdquo; untuk mengulang semuanya.
-                      </div>
-                    ) : (
-                      filteredWords.map((w) => {
-                        const isSelected = activeWord?.id === w.id;
-                        const box = wordProgress[w.id]?.b ?? 0;
-                        return (
-                          <button
-                            key={w.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedWordId(w.id);
-                              soundEngine.speakEnglish(w.word);
-                            }}
-                            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${
-                              isSelected
-                                ? 'border-amber-300 bg-amber-500/20 text-amber-50 shadow'
-                                : 'border-white/10 bg-slate-900/75 text-slate-200 hover:border-white/30'
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <div className="truncate text-xs font-black text-white sm:text-sm">{w.word}</div>
-                              <div className="truncate text-[11px] text-slate-300">{w.meaningId}</div>
-                            </div>
-                            <span
-                              className={`shrink-0 rounded-lg px-2 py-0.5 font-mono-nums text-[10px] font-black ${
-                                box >= 3
-                                  ? 'bg-emerald-500/25 text-emerald-200'
-                                  : box > 0
-                                  ? 'bg-sky-500/25 text-sky-200'
-                                  : 'bg-slate-800 text-slate-400'
-                              }`}
-                            >
-                              {box >= 3 ? 'Kuasai' : `Lv ${box}`}
-                            </span>
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-
-                {/* Detailed Teacher Explanation Panel */}
-                <div className="lg:col-span-7">
-                  {activeWord && activeExplanation && (
-                    <div className="space-y-3 rounded-2xl border border-amber-300/35 bg-slate-900/90 p-3.5 shadow-inner sm:p-4">
-                      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-white/10 pb-2.5">
-                        <div className="flex items-center gap-3">
-                          {activeWordImage && (
-                            <img
-                              src={activeWordImage}
-                              alt={activeWord.word}
-                              className="h-14 w-14 shrink-0 rounded-xl border border-amber-300/40 bg-slate-950 object-contain p-1"
-                            />
-                          )}
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-lg font-black text-amber-200 sm:text-2xl">
-                                {activeWord.word}
-                              </span>
-                              <span className="rounded-lg border border-sky-300/40 bg-sky-950/60 px-2 py-0.5 text-[10px] font-extrabold text-sky-200">
-                                {activeExplanation.wordTypeId}
-                              </span>
-                            </div>
-                            <div className="mt-0.5 text-xs font-bold text-slate-300">
-                              Pelafalan: <span className="font-mono text-amber-100">{activeWord.phonetic}</span> · Arti:{' '}
-                              <span className="font-black text-emerald-300">{activeWord.meaningId}</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <RpgPillButton
-                          variant="gold"
-                          size="sm"
-                          onClick={() => soundEngine.speakEnglish(activeWord.word)}
-                        >
-                          <Volume2 className="h-4 w-4" />
-                          <span>Dengar</span>
-                        </RpgPillButton>
-                      </div>
-
-                      <div className="rounded-xl border border-emerald-300/35 bg-emerald-950/40 p-3">
-                        <div className="mb-1 flex items-center gap-1.5 text-xs font-black text-emerald-200">
-                          <GraduationCap className="h-4 w-4" />
-                          <span>Penjelasan Ibu Guru Ratna</span>
-                        </div>
-                        <p className="text-xs leading-relaxed text-emerald-50 sm:text-sm">
-                          {activeExplanation.explanationId}
-                        </p>
-                      </div>
-
-                      <div className="rounded-xl border border-amber-300/30 bg-amber-950/30 p-3">
-                        <div className="mb-1 flex items-center gap-1.5 text-xs font-black text-amber-200">
-                          <Lightbulb className="h-4 w-4" />
-                          <span>Tips Pemakaian & Tata Bahasa</span>
-                        </div>
-                        <p className="text-xs leading-relaxed text-amber-50 sm:text-sm">
-                          {activeExplanation.usageTipId}
-                        </p>
-                      </div>
-
-                      <div className="rounded-xl border border-sky-300/30 bg-slate-950/75 p-3">
-                        <div className="mb-1 flex items-center justify-between gap-2">
-                          <span className="text-xs font-black text-sky-200">Contoh Kalimat</span>
-                          <button
-                            type="button"
-                            onClick={() => soundEngine.speakEnglish(activeExplanation.exampleEn)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-sky-300/40 bg-sky-900/50 px-2 py-0.5 text-[10px] font-bold text-sky-100 hover:bg-sky-800/60"
-                          >
-                            <Volume2 className="h-3 w-3" />
-                            <span>Putar Contoh</span>
-                          </button>
-                        </div>
-                        <p className="text-xs font-extrabold text-white sm:text-sm">
-                          &ldquo;{activeExplanation.exampleEn}&rdquo;
-                        </p>
-                        <p className="mt-1 text-xs text-slate-300">
-                          Artinya: &ldquo;{activeExplanation.exampleId}&rdquo;
-                        </p>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <span className="text-[11px] text-slate-400">
-                          Catatan Guru untuk {playerName || 'Murid'}: baca contoh lalu uji pemahamanmu.
-                        </span>
-                        <RpgPillButton
-                          variant="green"
-                          size="sm"
-                          onClick={() => {
-                            setActiveTab('practice');
-                            buildPracticeDeck(selectedCatId, onlyUnmastered);
-                          }}
-                        >
-                          <Sparkles className="h-3.5 w-3.5" />
-                          <span>Uji di Latihan Tantangan</span>
-                        </RpgPillButton>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
+              <DesaStoryBookReader
+                words={filteredWords}
+                activeWordId={activeWord?.id ?? filteredWords[0]?.id ?? desaWords[0]?.id ?? 'v_0_hello'}
+                playerName={playerName}
+                characterId={characterId}
+                wordProgress={wordProgress}
+                onSelectWord={(vocabId) => setSelectedWordId(vocabId)}
+                onMarkRead={(vocabId) => recordOncePerMode('read', vocabId)}
+                onStartPractice={() => {
+                  setActiveTab('practice');
+                  buildPracticeDeck(selectedCatId, onlyUnmastered);
+                }}
+              />
             ) : practiceFinished ? (
               <div className="mx-auto max-w-xl space-y-3 rounded-2xl border border-emerald-300/45 bg-slate-900/90 p-5 text-center">
                 <Trophy className="mx-auto h-12 w-12 text-amber-300" />

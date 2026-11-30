@@ -3275,6 +3275,7 @@ function DiglosaRpgApp() {
             open={desaSchoolOpen}
             initialTab={desaSchoolInitialTab}
             playerName={playerName}
+            characterId={characterId}
             wordProgress={hud.wordProgress}
             onRecordWord={(vocabId, correct, noLevel, deferSync) =>
               engineRef.current?.recordWordAttempt(vocabId, correct, noLevel, deferSync)
