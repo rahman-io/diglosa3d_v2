@@ -24,6 +24,7 @@ interface DesaStoryBookReaderProps {
   activeWordId: string;
   playerName: string;
   characterId?: CharacterPresetId;
+  bookSource?: 'desk' | 'shelf';
   wordProgress: Record<string, WordProgress>;
   onSelectWord: (vocabId: string) => void;
   onMarkRead: (vocabId: string) => void;
@@ -388,7 +389,7 @@ const BookRightPageContent: React.FC<RightPageContentProps> = ({
       </div>
 
       {/* Editorial Body */}
-      <div className="min-h-0 flex-1 space-y-[2.6%] overflow-y-auto py-[2.5%] pr-1">
+      <div className="min-h-0 flex-1 space-y-[2.2%] overflow-y-auto py-[1.8%] pr-1">
         <div>
           <div
             className="font-bold text-[#5e3a17]"
@@ -497,6 +498,7 @@ export const DesaStoryBookReader: React.FC<DesaStoryBookReaderProps> = ({
   activeWordId,
   playerName,
   characterId,
+  bookSource = 'shelf',
   wordProgress,
   onSelectWord,
   onMarkRead,
@@ -608,7 +610,8 @@ export const DesaStoryBookReader: React.FC<DesaStoryBookReaderProps> = ({
     return (
       <div className="rounded-2xl border border-amber-300/30 bg-slate-900/80 p-6 text-center text-xs text-slate-200 sm:text-sm">
         Semua kosakata di topik ini sudah kamu kuasai! Nonaktifkan centang &ldquo;Hanya yang belum
-        dikuasai&rdquo; untuk membaca ulang isi buku rak perpustakaan.
+        dikuasai&rdquo; untuk membaca ulang{' '}
+        {bookSource === 'desk' ? 'buku bacaan di meja' : 'isi buku rak perpustakaan'}.
       </div>
     );
   }
@@ -680,7 +683,7 @@ export const DesaStoryBookReader: React.FC<DesaStoryBookReaderProps> = ({
         <div className="flex min-w-0 items-center gap-2 text-[11px] font-semibold text-amber-100/90 sm:text-xs">
           <BookOpen className="h-4 w-4 shrink-0 text-amber-300" />
           <span className="truncate font-bold text-amber-50">
-            Buku {playerName || preset.name}
+            {bookSource === 'desk' ? 'Buku di Meja' : 'Buku Rak'} · {playerName || preset.name}
           </span>
           <span aria-hidden="true" className="text-amber-300/60">
             ·
@@ -769,7 +772,7 @@ export const DesaStoryBookReader: React.FC<DesaStoryBookReaderProps> = ({
       )}
 
       {/* Desktop / Tablet / Landscape Open 2-Page Book Stage */}
-      <div className="hidden w-full justify-center pb-5 pt-1 sm:flex">
+      <div className="hidden w-full justify-center pb-8 pt-1 sm:flex">
         <div
           className="book-perspective relative mx-auto aspect-[1182/713] select-none"
           style={{

@@ -35,7 +35,6 @@ import { CharacterPresetId, DesaSchoolTab, VocabEntry, WordProgress } from '../t
 import { DuolingoChallengeView } from './DuolingoChallengeView';
 import { DesaStoryBookReader } from './school/DesaStoryBookReader';
 import { HandwritingNotebookSheet } from './school/HandwritingNotebookSheet';
-import { PickableReadingSheets } from './school/PickableReadingSheets';
 import { TypingWorksheetSheet } from './school/TypingWorksheetSheet';
 import { RpgBoardPanel, RpgPillButton } from './RpgUiKit';
 import { getDevicePerfProfile } from '../utils/devicePerf';
@@ -267,18 +266,21 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/86 p-2.5 sm:p-4 ${
+      className={`fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain touch-pan-y bg-slate-950/86 p-2.5 sm:p-4 ${
         useBlurBackdrop ? 'backdrop-blur-sm' : ''
       }`}
     >
       <div
-        className={`flex max-h-[94dvh] w-full flex-col overflow-hidden ${
-          activeTab === 'study' ? 'max-w-6xl' : 'max-w-5xl'
+        className={`my-auto flex h-[min(92dvh,880px)] max-h-[94dvh] w-full flex-col overflow-hidden ${
+          activeTab === 'study' || activeTab === 'sheets' ? 'max-w-6xl' : 'max-w-5xl'
         }`}
       >
-        <RpgBoardPanel className="flex max-h-[94dvh] flex-col overflow-hidden p-3 text-slate-100 shadow-2xl sm:p-5">
+        <RpgBoardPanel
+          className="flex min-h-0 flex-1 flex-col overflow-hidden text-slate-100 shadow-2xl"
+          bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-2.5 text-slate-100 sm:p-4"
+        >
           {/* Header */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-300/25 pb-2.5">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-300/25 pb-2.5">
             <div className="flex min-w-0 items-center gap-2.5">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border-2 border-emerald-300/75 bg-emerald-500/20 text-emerald-200 shadow">
                 <GraduationCap className="h-5 w-5" />
@@ -321,7 +323,7 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
             </div>
           </div>
 
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300/30 bg-emerald-950/35 px-3 py-1.5 text-[11px] text-emerald-100">
+          <div className="mt-2 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300/30 bg-emerald-950/35 px-3 py-1.5 text-[11px] text-emerald-100">
             <span>
               <strong className="text-amber-200">Adab Murid {playerName || 'Hoot'}:</strong> Ketuk pintu, salam hormat, serta ungkapan santun{' '}
               <span className="font-bold text-white">&ldquo;Excuse me&rdquo; · &ldquo;Please&rdquo; · &ldquo;Thank you&rdquo;</span>.
@@ -329,7 +331,7 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
           </div>
 
           {/* Mode Tabs & Category Filter */}
-          <div className="mt-2.5 flex flex-col gap-2 border-b border-white/10 pb-2.5">
+          <div className="mt-2.5 flex shrink-0 flex-col gap-2 border-b border-white/10 pb-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 <RpgPillButton
@@ -338,7 +340,7 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
                   onClick={() => handleSwitchTab('sheets')}
                 >
                   <FileText className="h-3.5 w-3.5 shrink-0" />
-                  <span>Buku &amp; Kertas</span>
+                  <span>Buku di Meja</span>
                 </RpgPillButton>
                 <RpgPillButton
                   variant={activeTab === 'typing' ? 'gold' : 'cream'}
@@ -431,14 +433,21 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
           </div>
 
           {/* Body */}
-          <div className="mt-2.5 flex-1 overflow-y-auto overscroll-contain pr-0.5">
+          <div className="mt-2.5 min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y pr-1">
             {activeTab === 'sheets' ? (
-              <PickableReadingSheets
-                words={filteredWords.length > 0 ? filteredWords : desaWords}
-                activeWordId={activeWord?.id ?? desaWords[0]?.id ?? 'v_0_hello'}
+              <DesaStoryBookReader
+                words={filteredWords}
+                activeWordId={activeWord?.id ?? filteredWords[0]?.id ?? desaWords[0]?.id ?? 'v_0_hello'}
+                playerName={playerName}
+                characterId={characterId}
+                bookSource="desk"
                 wordProgress={wordProgress}
                 onSelectWord={(vocabId) => setSelectedWordId(vocabId)}
                 onMarkRead={(vocabId) => recordOncePerMode('read', vocabId)}
+                onStartPractice={() => {
+                  setActiveTab('practice');
+                  buildPracticeDeck(selectedCatId, onlyUnmastered);
+                }}
               />
             ) : activeTab === 'typing' && activeWord ? (
               <div className="space-y-3">
@@ -539,6 +548,7 @@ export const DesaSchoolModal: React.FC<DesaSchoolModalProps> = ({
                 activeWordId={activeWord?.id ?? filteredWords[0]?.id ?? desaWords[0]?.id ?? 'v_0_hello'}
                 playerName={playerName}
                 characterId={characterId}
+                bookSource="shelf"
                 wordProgress={wordProgress}
                 onSelectWord={(vocabId) => setSelectedWordId(vocabId)}
                 onMarkRead={(vocabId) => recordOncePerMode('read', vocabId)}

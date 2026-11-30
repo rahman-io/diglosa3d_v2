@@ -2818,11 +2818,11 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
             <button
               type="button"
               onClick={() => (onOpenDesaSchoolTab ? onOpenDesaSchoolTab('sheets') : onPrimaryAction())}
-              title="Ambil Buku & Kertas Bacaan [E]"
+              title="Buka Buku Bacaan di Meja [E]"
               className="flex h-[52px] items-center gap-1.5 rounded-full border-2 border-amber-300 bg-gradient-to-r from-emerald-600 to-teal-700 px-3.5 text-xs font-black text-white shadow-[0_5px_16px_rgba(16,185,129,0.55)] transition-transform hover:scale-105 active:scale-90"
             >
               <span>📖</span>
-              <span>Buku &amp; Kertas [E]</span>
+              <span>Buku di Meja [E]</span>
             </button>
           </div>
         )}
