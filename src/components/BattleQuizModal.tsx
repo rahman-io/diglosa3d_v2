@@ -163,6 +163,7 @@ export const BattleQuizModal: React.FC<BattleQuizModalProps> = ({
   const isTerminalRef = useRef(false);
   const outerScrollRef = useRef<HTMLDivElement | null>(null);
   const innerScrollRef = useRef<HTMLDivElement | null>(null);
+  const questionFocusRef = useRef<HTMLDivElement | null>(null);
 
   const triggerAnim = useCallback((kind: BattleAnimEvent) => {
     setAnimEvent(kind);
@@ -872,14 +873,38 @@ export const BattleQuizModal: React.FC<BattleQuizModalProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [battle, turnPhase, isDesaDuolingo, handleGrab, handlePickChoice]);
 
-  // Scroll back to top whenever a new turn/challenge begins so HP hearts & AMBIL GILIRAN are always in view
+  // Scroll to top on grab so HP hearts & AMBIL GILIRAN are in view; scroll to question start once grabbed
   useEffect(() => {
     if (!battle || turnPhase === 'feedback') return;
-    const rafId = window.requestAnimationFrame(() => {
-      outerScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-      innerScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      if (turnPhase === 'grab') {
+        outerScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+        innerScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      raf2 = window.requestAnimationFrame(() => {
+        const inner = innerScrollRef.current;
+        const outer = outerScrollRef.current;
+        const target = questionFocusRef.current;
+        if (!target) return;
+        if (inner && inner.scrollHeight > inner.clientHeight + 2) {
+          const innerRect = inner.getBoundingClientRect();
+          const targetRect = target.getBoundingClientRect();
+          const nextTop = Math.max(0, inner.scrollTop + (targetRect.top - innerRect.top) - 8);
+          inner.scrollTo({ top: nextTop, behavior: 'smooth' });
+        } else if (outer && outer.scrollHeight > outer.clientHeight + 2) {
+          const outerRect = outer.getBoundingClientRect();
+          const targetRect = target.getBoundingClientRect();
+          const nextTop = Math.max(0, outer.scrollTop + (targetRect.top - outerRect.top) - 8);
+          outer.scrollTo({ top: nextTop, behavior: 'smooth' });
+        }
+      });
     });
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    };
   }, [battle, turnPhase, turnCount, question?.id, duoChallenge?.id]);
 
   if (!battle || !question) return null;
@@ -1094,7 +1119,7 @@ export const BattleQuizModal: React.FC<BattleQuizModalProps> = ({
           </div>
 
           {/* Question Box + Audio + Timer Gauge */}
-          <div className="mt-2.5 space-y-2 sm:mt-3 sm:space-y-2.5">
+          <div ref={questionFocusRef} className="mt-2.5 space-y-2 sm:mt-3 sm:space-y-2.5">
             {!isDesaDuolingo && (
               <div className="flex items-start justify-between gap-2.5 rounded-2xl border border-amber-300/20 bg-slate-950/45 px-3.5 py-2.5">
                 <div className="min-w-0">
