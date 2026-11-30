@@ -17,6 +17,7 @@ export interface DesaSchoolInteriorRig {
   deskPos: THREE.Vector3;
   bookshelfPos: THREE.Vector3;
   teacherPos: THREE.Vector3;
+  teacherUnderDeskPos: THREE.Vector3;
   exitPadPos: THREE.Vector3;
   colliders: SchoolInteriorCollider[];
   disposables: Array<{ dispose: () => void }>;
@@ -383,23 +384,54 @@ export function createDesaSchoolInteriorEnvironment(
   addWall(0.28, 0.08, 0.08, -0.75, 1.59, -6.78, goldMat, false);
   addWall(0.42, 0.1, 0.16, 1.1, 1.6, -6.78, darkWoodMat, false);
 
-  // 5. Ibu Guru Ratna's Teacher Desk (front-left)
+  // 5. Ibu Guru Ratna's Teacher Desk (front-left, open underneath so teacher can hide under desk)
   const teacherPos = new THREE.Vector3(-2.0, 0, -4.4);
+  const teacherUnderDeskPos = new THREE.Vector3(-2.45, 0, -5.06);
   const teacherDesk = new THREE.Group();
   teacherDesk.position.set(-2.45, 0, -5.2);
-  const tdTop = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.12, 1.08), oakMat);
+  const tdTopGeo = new THREE.BoxGeometry(2.15, 0.12, 1.08);
+  const tdApronGeo = new THREE.BoxGeometry(1.94, 0.2, 0.9);
+  const tdBackPanelGeo = new THREE.BoxGeometry(1.76, 0.56, 0.06);
+  const tdLegGeo = new THREE.BoxGeometry(0.12, 0.88, 0.12);
+  const tdBook1Geo = new THREE.BoxGeometry(0.44, 0.1, 0.56);
+  const tdBellGeo = new THREE.CylinderGeometry(0.08, 0.13, 0.16, 10);
+  disposables.push(tdTopGeo, tdApronGeo, tdBackPanelGeo, tdLegGeo, tdBook1Geo, tdBellGeo);
+
+  const tdTop = new THREE.Mesh(tdTopGeo, oakMat);
   tdTop.position.set(0, 0.92, 0);
   tdTop.castShadow = true;
-  const tdBody = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.86, 0.92), darkWoodMat);
-  tdBody.position.set(0, 0.43, 0);
-  tdBody.castShadow = true;
-  const tdBook1 = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.1, 0.56), bookMats[1]);
+  tdTop.receiveShadow = true;
+  const tdApron = new THREE.Mesh(tdApronGeo, darkWoodMat);
+  tdApron.position.set(0, 0.78, 0);
+  tdApron.castShadow = true;
+  const tdBackPanel = new THREE.Mesh(tdBackPanelGeo, darkWoodMat);
+  tdBackPanel.position.set(0, 0.46, -0.42);
+  tdBackPanel.castShadow = true;
+  teacherDesk.add(tdTop, tdApron, tdBackPanel);
+
+  const tdLegCoords: Array<[number, number]> = [
+    [-0.92, -0.4],
+    [0.92, -0.4],
+    [-0.92, 0.4],
+    [0.92, 0.4],
+  ];
+  for (const [lx, lz] of tdLegCoords) {
+    const leg = new THREE.Mesh(tdLegGeo, darkWoodMat);
+    leg.position.set(lx, 0.44, lz);
+    leg.castShadow = true;
+    teacherDesk.add(leg);
+  }
+
+  const tdBook1 = new THREE.Mesh(tdBook1Geo, bookMats[1]);
   tdBook1.position.set(0.55, 1.03, 0.1);
-  const tdBell = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 0.16, 10), goldMat);
+  const tdBell = new THREE.Mesh(tdBellGeo, goldMat);
   tdBell.position.set(-0.62, 1.05, 0.15);
-  disposables.push(tdTop.geometry, tdBody.geometry, tdBook1.geometry, tdBell.geometry);
-  teacherDesk.add(tdTop, tdBody, tdBook1, tdBell);
+  teacherDesk.add(tdBook1, tdBell);
+  teacherDesk.traverse((child) => {
+    child.userData.schoolTeacherInside = true;
+  });
   group.add(teacherDesk);
+  clickables.push(teacherDesk);
   colliders.push({ x: -2.45, z: -5.2, halfW: 1.12, halfD: 0.6, maxY: 1.3 });
 
   // 6. Hero's Active Study Desk (center, facing chalkboard!) with 3D Books, Sheets, Notebook & Pencil
@@ -586,6 +618,7 @@ export function createDesaSchoolInteriorEnvironment(
     deskPos,
     bookshelfPos,
     teacherPos,
+    teacherUnderDeskPos,
     exitPadPos,
     colliders,
     disposables,

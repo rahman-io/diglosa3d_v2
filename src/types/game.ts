@@ -492,6 +492,7 @@ export interface StoryDialogState {
     | 'village_school_escort'
     | 'village_school_intro'
     | 'village_school_post_study'
+    | 'school_monster_panic'
     | 'area_cleared'
     | 'defeat_exit'
     | 'dungeon_intro'
@@ -566,6 +567,7 @@ export interface StoryDialogState {
   villageSchoolBeat?: VillageSchoolBeat;
   schoolSceneMode?: 'trio' | 'solo';
   storySceneBadge?: string;
+  teacherPanic?: boolean;
   awaitingChoice?: boolean;
   bossExpression?: 'laugh' | 'taunt' | 'menace' | 'shock' | 'angry' | 'remorse';
   heroExpression?: 'neutral' | 'fierce';

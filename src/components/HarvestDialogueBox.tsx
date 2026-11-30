@@ -18,6 +18,7 @@ export interface HarvestDialogueBoxProps {
   heroExpression?: 'neutral' | 'fierce';
   bossExpression?: 'laugh' | 'taunt' | 'menace' | 'shock' | 'angry' | 'remorse';
   captiveExpression?: 'neutral' | 'sad_injured' | 'happy';
+  teacherPanic?: boolean;
   speakerSide?: 'npc' | 'hero';
   textId: string;
   textEn?: string;
@@ -42,6 +43,7 @@ export const HarvestDialogueBox: React.FC<HarvestDialogueBoxProps> = ({
   heroExpression = 'neutral',
   bossExpression,
   captiveExpression,
+  teacherPanic = false,
   speakerSide = 'npc',
   textId,
   textEn,
@@ -170,6 +172,7 @@ export const HarvestDialogueBox: React.FC<HarvestDialogueBoxProps> = ({
             heroExpression={heroExpression}
             bossExpression={bossExpression}
             captiveExpression={captiveExpression}
+            teacherPanic={teacherPanic}
             isSpeaking={isTyping}
             className="h-full w-full"
           />

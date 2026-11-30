@@ -40,6 +40,7 @@ interface DialoguePortraitCanvasProps {
   heroExpression?: 'neutral' | 'fierce';
   bossExpression?: 'laugh' | 'taunt' | 'menace' | 'shock' | 'angry' | 'remorse';
   captiveExpression?: 'neutral' | 'sad_injured' | 'happy';
+  teacherPanic?: boolean;
   isSpeaking?: boolean;
   className?: string;
 }
@@ -352,6 +353,7 @@ const DialoguePortraitCanvasInner: React.FC<DialoguePortraitCanvasProps> = ({
   heroExpression = 'neutral',
   bossExpression,
   captiveExpression,
+  teacherPanic = false,
   isSpeaking = false,
   className = '',
 }) => {
@@ -364,6 +366,8 @@ const DialoguePortraitCanvasInner: React.FC<DialoguePortraitCanvasProps> = ({
   bossExprRef.current = bossExpression;
   const captiveExprRef = useRef<'neutral' | 'sad_injured' | 'happy' | undefined>(captiveExpression);
   captiveExprRef.current = captiveExpression;
+  const teacherPanicRef = useRef<boolean>(teacherPanic);
+  teacherPanicRef.current = teacherPanic;
   const villagerKey = villagerArchetypes?.join(',') ?? '';
   const captiveMembersKey = captiveMembers?.map((m) => `${m.id}:${m.color}`).join(',') ?? '';
   const entryKey = `${speakerKind}|${characterId}|${npcId}|${villagerKey}|${captiveKind}|${captiveColor}|${captiveMembersKey}|${monsterType ?? ''}`;
@@ -447,12 +451,39 @@ const DialoguePortraitCanvasInner: React.FC<DialoguePortraitCanvasProps> = ({
           rig.headGroup.rotation.x = Math.sin(elapsed * 8.4) * 0.055;
         }
       } else if (entry.kind === 'villagers' && entry.villagerRigs.length > 0) {
+        const panic = teacherPanicRef.current;
         entry.villagerRigs.forEach((vRig, idx) => {
-          animateZoneNpc(vRig.root, elapsed, idx * 1.4, talking, dt, 'stand');
-          if (talking) {
-            vRig.headGroup.rotation.x = Math.sin(elapsed * 8.2 + idx * 1.1) * 0.06;
-            vRig.rightArm.rotation.x =
-              vRig.baseRightArmX - 0.35 + Math.sin(elapsed * 5.4 + idx) * 0.14;
+          if (panic) {
+            vRig.bodyPivot.position.set(
+              Math.sin(elapsed * 54 + idx) * 0.045,
+              -0.14 + Math.abs(Math.sin(elapsed * 28)) * 0.024,
+              Math.cos(elapsed * 47 + idx) * 0.03,
+            );
+            vRig.upperBody.rotation.set(
+              0.24 + Math.sin(elapsed * 32) * 0.045,
+              0,
+              Math.sin(elapsed * 44) * 0.04,
+            );
+            vRig.headGroup.rotation.set(
+              -0.06 + Math.sin(elapsed * 36) * 0.08,
+              Math.sin(elapsed * 19) * 0.16,
+              Math.sin(elapsed * 28) * 0.06,
+            );
+            vRig.leftArm.rotation.set(-1.62 + Math.sin(elapsed * 38) * 0.18, 0, -0.34);
+            vRig.rightArm.rotation.set(-1.7 + Math.cos(elapsed * 41) * 0.18, 0, 0.34);
+            vRig.leftEye.scale.set(1.18, 1.32, 1);
+            vRig.rightEye.scale.set(1.18, 1.32, 1);
+          } else {
+            vRig.bodyPivot.position.set(0, 0, 0);
+            vRig.upperBody.rotation.set(0, 0, 0);
+            vRig.leftEye.scale.x = 1;
+            vRig.rightEye.scale.x = 1;
+            animateZoneNpc(vRig.root, elapsed, idx * 1.4, talking, dt, 'stand');
+            if (talking) {
+              vRig.headGroup.rotation.x = Math.sin(elapsed * 8.2 + idx * 1.1) * 0.06;
+              vRig.rightArm.rotation.x =
+                vRig.baseRightArmX - 0.35 + Math.sin(elapsed * 5.4 + idx) * 0.14;
+            }
           }
         });
       } else if (entry.kind === 'captive' && entry.captiveMeshes.length > 0) {
@@ -493,14 +524,17 @@ const DialoguePortraitCanvasInner: React.FC<DialoguePortraitCanvasProps> = ({
 
     const keepAnimatingCrying =
       speakerKind === 'captive' && captiveExpression === 'sad_injured';
+    const keepAnimatingPanic = Boolean(teacherPanic);
+    const intervalMs = keepAnimatingPanic ? 75 : 125;
     let timerId: number | null = null;
-    if (isSpeaking || keepAnimatingCrying) {
+    if (isSpeaking || keepAnimatingCrying || keepAnimatingPanic) {
       timerId = window.setInterval(() => {
         if (document.hidden) return;
-        if (!speakingRef.current && captiveExprRef.current !== 'sad_injured') return;
-        elapsedRef.current += 0.125;
-        renderPortraitFrame(0.125, speakingRef.current);
-      }, 125);
+        if (!speakingRef.current && captiveExprRef.current !== 'sad_injured' && !teacherPanicRef.current) return;
+        const stepSec = intervalMs / 1000;
+        elapsedRef.current += stepSec;
+        renderPortraitFrame(stepSec, speakingRef.current);
+      }, intervalMs);
     }
 
     const ro = new ResizeObserver(() => {
@@ -527,6 +561,7 @@ const DialoguePortraitCanvasInner: React.FC<DialoguePortraitCanvasProps> = ({
     heroExpression,
     bossExpression,
     captiveExpression,
+    teacherPanic,
   ]);
 
   return (

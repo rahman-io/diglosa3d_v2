@@ -3211,6 +3211,9 @@ function DiglosaRpgApp() {
             onVillagePostSchoolChoice={(goToGuardian) =>
               engineRef.current?.resolveVillagePostSchoolChoice(goToGuardian)
             }
+            onSchoolPanicChoice={(goFightMonsters) =>
+              engineRef.current?.resolveSchoolPanicChoice(goFightMonsters)
+            }
           />
         )}
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Award, Bookmark, BookOpen, ChevronRight, Compass, Film, Heart, Languages, Pause, Play, RotateCcw, SkipForward, Volume2, VolumeX } from 'lucide-react';
+import { AlertTriangle, Award, Bookmark, BookOpen, ChevronRight, Compass, Film, Heart, Languages, Pause, Play, RotateCcw, SkipForward, Swords, Volume2, VolumeX } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { personalizePlayerText, ZONE_CAVE_STORIES } from '../data/diglosaCatalog';
 import { CharacterPresetId, ProjectedLabel, StoryDialogState } from '../types/game';
@@ -20,6 +20,7 @@ interface StoryOverlayModalProps {
   onHutanSatwaChoice?: (continueMission: boolean) => void;
   onVillageRescueChoice?: (choice: 'guardian' | 'school') => void;
   onVillagePostSchoolChoice?: (goToGuardian: boolean) => void;
+  onSchoolPanicChoice?: (goFightMonsters: boolean) => void;
 }
 
 const StorybookPrologueBox: React.FC<{
@@ -275,6 +276,7 @@ export const StoryOverlayModal: React.FC<StoryOverlayModalProps> = ({
   onHutanSatwaChoice,
   onVillageRescueChoice,
   onVillagePostSchoolChoice,
+  onSchoolPanicChoice,
 }) => {
   const [schoolVideoAutoPlay, setSchoolVideoAutoPlay] = useState(true);
   const wasSchoolIntroRef = useRef(false);
@@ -712,10 +714,31 @@ export const StoryOverlayModal: React.FC<StoryOverlayModalProps> = ({
 
   const topAccessory =
     story.kind === 'village_school_intro' ||
+    story.kind === 'school_monster_panic' ||
     story.rewardSummary ||
     story.ribbonQuote ||
     (story.kind === 'defeat_exit' && story.defeatReason) ? (
-      <div className="flex max-w-2xl flex-col gap-1.5 rounded-2xl border-2 border-amber-300/70 bg-slate-950/92 px-3.5 py-2.5 text-amber-50 shadow-xl">
+      <div
+        className={`flex max-w-2xl flex-col gap-1.5 rounded-2xl border-2 px-3.5 py-2.5 text-amber-50 shadow-xl ${
+          story.kind === 'school_monster_panic'
+            ? 'border-rose-400/90 bg-rose-950/94'
+            : 'border-amber-300/70 bg-slate-950/92'
+        }`}
+      >
+        {story.kind === 'school_monster_panic' && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rose-300/80 bg-rose-600/90 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-white">
+                <Film className="h-3 w-3" />
+                <span>Video Percakapan Darurat</span>
+              </span>
+              <span className="inline-flex items-center gap-1 truncate font-extrabold text-amber-100">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                <span>Ibu Guru Ratna Menggigil di Kolong Meja!</span>
+              </span>
+            </div>
+          </div>
+        )}
         {story.kind === 'village_school_intro' && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex min-w-0 items-center gap-2">
@@ -827,6 +850,17 @@ export const StoryOverlayModal: React.FC<StoryOverlayModalProps> = ({
           <span>Nanti Dulu</span>
         </RpgPillButton>
       </>
+    ) : story.kind === 'school_monster_panic' && story.awaitingChoice ? (
+      <>
+        <RpgPillButton variant="green" size="sm" onClick={() => onSchoolPanicChoice?.(true)}>
+          <Swords className="h-3.5 w-3.5 shrink-0" />
+          <span>Keluar &amp; Hancurkan Monster</span>
+        </RpgPillButton>
+        <RpgPillButton variant="cream" size="sm" onClick={() => onSchoolPanicChoice?.(false)}>
+          <BookOpen className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+          <span>Tetap di Sini Lanjut Belajar</span>
+        </RpgPillButton>
+      </>
     ) : null;
 
   return (
@@ -843,7 +877,8 @@ export const StoryOverlayModal: React.FC<StoryOverlayModalProps> = ({
         story.kind === 'hutan_satwa_refugee' ||
         story.kind === 'desa_school_invite' ||
         story.kind === 'village_school_intro' ||
-        story.kind === 'village_school_post_study') &&
+        story.kind === 'village_school_post_study' ||
+        story.kind === 'school_monster_panic') &&
         projectedLabels &&
         projectedLabels.length > 0 && (
         <div className="pointer-events-none fixed inset-0 z-30 overflow-hidden">
@@ -895,6 +930,7 @@ export const StoryOverlayModal: React.FC<StoryOverlayModalProps> = ({
         heroExpression={story.heroExpression}
         bossExpression={story.bossExpression}
         captiveExpression={story.captiveExpression}
+        teacherPanic={story.teacherPanic}
         speakerSide={speakerSide}
         textId={personalizePlayerText(story.textId, resolvedPlayerName)}
         textEn={story.textEn ? personalizePlayerText(story.textEn, resolvedPlayerName) : undefined}
