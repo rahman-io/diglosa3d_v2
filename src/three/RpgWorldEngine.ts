@@ -4209,17 +4209,9 @@ export class RpgWorldEngine {
         slot: 0,
         type: 'minotaur_brute',
         name: 'Minotaur Penghancur Sekolah',
-        x: -2.55,
-        z: 149.75,
-        mobHp: 3,
-      },
-      {
-        slot: 1,
-        type: 'thorn_goblin',
-        name: 'Goblin Perusak Sekolah',
-        x: -2.75,
-        z: 153.25,
-        mobHp: 3,
+        x: -2.6,
+        z: 151.1,
+        mobHp: 4,
       },
     ];
 
@@ -4369,22 +4361,22 @@ export class RpgWorldEngine {
         survivors.forEach((n, idx) => {
           n.shoutLive =
             idx === 0
-              ? `🎉 Hebat, ${pName}! Kedua monster perusak sekolah hancur!`
+              ? `🎉 Hebat, ${pName}! Monster raksasa perusak sekolah hancur!`
               : '🚪 Ayo kita ketuk pintu agar Ibu Guru Ratna keluar!';
         });
         this.showBanner(
-          '🎉 Kedua monster pengamuk di depan sekolah hancur! Sekarang kita temui Ibu Guru Ratna!',
+          '🎉 Monster raksasa pengamuk di depan sekolah hancur! Sekarang kita temui Ibu Guru Ratna!',
           4.2,
         );
       } else {
         this.showBanner(
-          '🎉 2 Monster pengamuk di depan sekolah berhasil dihancurkan! Sekarang ketuk pintu Sekolah Desa untuk menemui Ibu Guru Ratna!',
+          '🎉 Monster raksasa pengamuk di depan sekolah berhasil dihancurkan! Sekarang ketuk pintu Sekolah Desa untuk menemui Ibu Guru Ratna!',
           4.8,
         );
       }
     } else {
       this.showBanner(
-        `⚔️ ${m.name} hancur! Tersisa 1 monster lagi yang masih mengancam Sekolah Desa!`,
+        `⚔️ ${m.name} masih mengamuk di depan sekolah!`,
         3.2,
       );
     }
@@ -4525,6 +4517,7 @@ export class RpgWorldEngine {
       { x: OVERWORLD_ANCHORS.desaSpawn.x, z: OVERWORLD_ANCHORS.desaSpawn.z, minR: 12.0 },
       { x: OVERWORLD_ANCHORS.starterWeapon.x, z: OVERWORLD_ANCHORS.starterWeapon.z, minR: 10.0 },
       { x: OVERWORLD_ANCHORS.swimSuit.x, z: OVERWORLD_ANCHORS.swimSuit.z, minR: 9.0 },
+      { x: DESA_SCHOOL_ANCHOR.buildingX, z: DESA_SCHOOL_ANCHOR.buildingZ, minR: 22.0 },
     ];
     for (const pt of avoidPoints) {
       const dx = sx - pt.x;
@@ -4657,6 +4650,7 @@ export class RpgWorldEngine {
     }
     this.monsters = [];
     for (const saved of this.restoredNightMonsters) {
+      if (saved.isSchoolSiegeTarget && saved.schoolSiegeSlot === 1) continue;
       const mType: MonsterType = saved.type in MONSTER_SPECS ? saved.type : 'thorn_goblin';
       const spec = MONSTER_SPECS[mType];
       const fallback = OVERWORLD_ANCHORS.zones[saved.zoneId] ?? OVERWORLD_ANCHORS.desaSpawn;
@@ -12683,9 +12677,9 @@ export class RpgWorldEngine {
         villagerArchetypes: ['school_teacher'],
         speakerSide: 'npc',
         textEn:
-          'Creak... Forgive me for locking the door—those two furious monsters were pounding right outside trying to destroy our schoolhouse! Thank you for defeating them, knocking first, and stepping back so politely.',
+          'Creak... Forgive me for locking the door—that furious giant monster was pounding right outside trying to destroy our schoolhouse! Thank you for defeating it, knocking first, and stepping back so politely.',
         textId:
-          'Kriet... Maaf Ibu mengunci pintu kelas karena dua monster tadi mengamuk tepat di depan hendak menghancurkan sekolah kita! Terima kasih sudah menghancurkan mereka, mengetuk pintu dahulu, dan mundur memberi ruang dengan begitu santun.',
+          'Kriet... Maaf Ibu mengunci pintu kelas karena monster raksasa tadi mengamuk tepat di depan hendak menghancurkan sekolah kita! Terima kasih sudah menghancurkannya, mengetuk pintu dahulu, dan mundur memberi ruang dengan begitu santun.',
         accentColor: '#10b981',
       };
     } else if (beat === 'trio_respect_greeting') {
@@ -13710,9 +13704,8 @@ export class RpgWorldEngine {
         nearbyCandidates.sort((a, b) => a.dist - b.dist);
         const rallySpots: Array<[number, number]> = [
           [-10.4, 149.2],
-          [-11.0, 153.6],
         ];
-        for (let i = 0; i < Math.min(2, nearbyCandidates.length); i++) {
+        for (let i = 0; i < Math.min(1, nearbyCandidates.length); i++) {
           const cand = nearbyCandidates[i];
           const [rx, rz] = rallySpots[i];
           const pt = { x: rx, z: rz };
@@ -31355,14 +31348,14 @@ export class RpgWorldEngine {
           survivors.forEach((n, idx) => {
             n.shoutLive =
               idx === 0
-                ? '😱 Awas! 2 monster sedang mengamuk mau menghancurkan sekolah!'
-                : '⚔️ Tolong hancurkan keduanya agar Ibu Guru Ratna selamat!';
+                ? '😱 Awas! Monster raksasa sedang mengamuk mau menghancurkan sekolah!'
+                : '⚔️ Tolong hancurkan monster itu agar Ibu Guru Ratna selamat!';
           });
           this.applyCameraVisibilityAndControls();
           this.snapCameraBehindHero();
           soundEngine.playMonster();
           this.showBanner(
-            '⚔️ Gawat! 2 monster sedang mengamuk mau menghancurkan Sekolah Desa! Hancurkan keduanya dulu!',
+            '⚔️ Gawat! Monster raksasa sedang mengamuk mau menghancurkan Sekolah Desa! Hancurkan dulu!',
             5.0,
           );
           this.pushHud(true);
@@ -33040,21 +33033,26 @@ export class RpgWorldEngine {
         m.mesh.scale.setScalar(baseScale);
         m.mesh.rotation.x = 0;
 
+        const isSmallBrawler = spec.tier === 'small';
         let monMode: 'idle' | 'patrol' | 'windup' | 'attack' | 'shoot' | 'hit' = 'patrol';
         let monAttackProg = 0;
-        const meleeReach = (m.isSchoolSiegeTarget ? 2.75 : 2.0) + spec.baseScale * 0.45;
+        const meleeReach = Math.max(
+          isSmallBrawler ? 2.45 : 2.35,
+          (m.isSchoolSiegeTarget ? 2.85 : 2.15) + spec.baseScale * 0.5,
+        );
 
         // Phase A: Active Lunging Melee Strike!
         if (m.lungeTimer && m.lungeTimer > 0) {
           m.lungeTimer = Math.max(0, m.lungeTimer - dt);
           if (this.phase === 'playing' && distH > 0.2) {
-            const spd = (m.isSchoolSiegeTarget ? 10.6 : 9.0) * spec.speedMult * dt;
+            const lungeMult = m.isSchoolSiegeTarget ? 10.6 : isSmallBrawler ? 11.4 : 9.4;
+            const spd = lungeMult * spec.speedMult * dt;
             nextMx += (dxHero / distH) * spd;
             nextMz += (dzHero / distH) * spd;
           }
           m.mesh.rotation.y = Math.atan2(dxHero, dzHero);
           monMode = 'attack';
-          monAttackProg = 1 - m.lungeTimer / 0.28;
+          monAttackProg = 1 - m.lungeTimer / (isSmallBrawler ? 0.34 : 0.28);
 
           const jumpedOver = this.heroPos.y > 1.25;
           let shieldBlocked = false;
@@ -33088,7 +33086,7 @@ export class RpgWorldEngine {
           ) {
             const dmg = spec.atkDamageHearts;
             this.hp = Math.max(0, this.hp - dmg);
-            this.encounterGraceTimer = 1.45;
+            this.encounterGraceTimer = 0.95;
             m.lungeTimer = 0;
             soundEngine.playHurt();
             const len = Math.max(0.2, distH);
@@ -33118,33 +33116,35 @@ export class RpgWorldEngine {
           monMode = 'windup';
           if (m.windupTimer <= 0) {
             m.windupTimer = -1;
-            m.lungeTimer = 0.28;
+            m.lungeTimer = isSmallBrawler ? 0.34 : 0.28;
             soundEngine.playHit();
           }
         } else if (this.phase === 'playing' && m.aggroActive && distH > 0.2) {
           // Phase C: Relentless Chase + Melee/Ranged Decisions
           m.mesh.rotation.y = Math.atan2(dxHero, dzHero);
 
-          if (distH < meleeReach + 0.65 && (m.attackCooldown ?? 0) <= 0) {
-            m.windupTimer = m.isSchoolSiegeTarget ? 0.38 : 0.52;
+          if (distH < meleeReach + 0.75 && (m.attackCooldown ?? 0) <= 0) {
+            m.windupTimer = m.isSchoolSiegeTarget ? 0.36 : isSmallBrawler ? 0.28 : 0.48;
             m.attackCooldown =
               this.settings.difficulty === 'pendekar'
-                ? 1.55
+                ? 1.4
                 : m.isSchoolSiegeTarget
                 ? 1.85
-                : 2.3;
+                : isSmallBrawler
+                ? 1.75
+                : 2.2;
             soundEngine.playMonster();
           } else {
-            const spd =
-              (m.isSchoolSiegeTarget ? 4.35 : 3.35) * spec.speedMult * baseSpeedMult * calmMult;
-            if (distH > 1.55) {
+            const chaseBase = m.isSchoolSiegeTarget ? 4.35 : isSmallBrawler ? 3.85 : 3.35;
+            const spd = chaseBase * spec.speedMult * baseSpeedMult * calmMult;
+            if (distH > 1.4) {
               nextMx += (dxHero / distH) * spd * dt;
               nextMz += (dzHero / distH) * spd * dt;
             }
-            const maxRangedDist = m.isSchoolSiegeTarget ? 18.5 : 15.0;
-            const minRangedDist = m.isSchoolSiegeTarget ? 3.2 : 4.5;
+            const maxRangedDist = m.isSchoolSiegeTarget ? 18.5 : isSmallBrawler ? 13.5 : 15.0;
+            const minRangedDist = m.isSchoolSiegeTarget ? 3.2 : isSmallBrawler ? 3.1 : 4.5;
             if (
-              (spec.ranged || m.isSchoolSiegeTarget) &&
+              (spec.ranged || m.isSchoolSiegeTarget || isSmallBrawler) &&
               distH >= minRangedDist &&
               distH < maxRangedDist &&
               (m.attackCooldown ?? 0) <= 0
@@ -33154,6 +33154,8 @@ export class RpgWorldEngine {
                   ? 11.2
                   : m.isSchoolSiegeTarget
                   ? 9.8
+                  : isSmallBrawler
+                  ? 9.2
                   : 8.6;
               const mGround =
                 this.worldMode === 'overworld'
@@ -33169,7 +33171,12 @@ export class RpgWorldEngine {
               const pvx = (dxHero / dist3D) * pSpeed;
               const pvy = (aimY / dist3D) * pSpeed;
               const pvz = (dzHero / dist3D) * pSpeed;
-              const boltColor = m.type === 'minotaur_brute' ? 0xf97316 : 0xef4444;
+              const boltColor =
+                m.type === 'minotaur_brute'
+                  ? 0xf97316
+                  : isSmallBrawler
+                  ? 0x84cc16
+                  : 0xef4444;
               this.spawnProjectile({
                 fromPlayer: false,
                 x: px,
@@ -33448,18 +33455,22 @@ export class RpgWorldEngine {
       let quizAttackProg = 0;
       let nextMx = m.x;
       let nextMz = m.z;
-      const meleeReach = (m.isBoss ? 2.55 : 2.05) + spec.baseScale * 0.45;
+      const isSmallQuiz = spec.tier === 'small';
+      const meleeReach = Math.max(
+        isSmallQuiz ? 2.45 : 2.35,
+        (m.isBoss ? 2.65 : 2.15) + spec.baseScale * 0.5,
+      );
 
       if (m.lungeTimer && m.lungeTimer > 0) {
         m.lungeTimer = Math.max(0, m.lungeTimer - dt);
         if (this.phase === 'playing' && distH > 0.2) {
-          const lungeSpd = 10.8 * spec.speedMult * baseSpeedMult * dt;
+          const lungeSpd = (isSmallQuiz ? 11.6 : 10.8) * spec.speedMult * baseSpeedMult * dt;
           nextMx += (dxHero / distH) * lungeSpd;
           nextMz += (dzHero / distH) * lungeSpd;
         }
         m.mesh.rotation.y = Math.atan2(dxHero, dzHero);
         normalMonMode = 'attack';
-        quizAttackProg = 1 - m.lungeTimer / 0.28;
+        quizAttackProg = 1 - m.lungeTimer / (isSmallQuiz ? 0.34 : 0.28);
 
         const jumpedOver = this.heroPos.y > 1.25;
         let shieldBlocked = false;
@@ -33493,7 +33504,7 @@ export class RpgWorldEngine {
         ) {
           const dmg = m.isBoss || m.isBossMinion ? spec.atkDamageHearts : 1;
           this.hp = Math.max(0, this.hp - dmg);
-          this.encounterGraceTimer = 1.45;
+          this.encounterGraceTimer = 0.95;
           m.lungeTimer = 0;
           soundEngine.playHurt();
           const len = Math.max(0.2, distH);
@@ -33522,20 +33533,20 @@ export class RpgWorldEngine {
         normalMonMode = 'windup';
         if (m.windupTimer <= 0) {
           m.windupTimer = -1;
-          m.lungeTimer = 0.28;
+          m.lungeTimer = isSmallQuiz ? 0.34 : 0.28;
           soundEngine.playHit();
         }
       } else if (this.phase === 'playing' && m.aggroActive && distH > 0.2) {
         m.mesh.rotation.y = Math.atan2(dxHero, dzHero);
 
         if (distH < meleeReach + 0.8 && (m.attackCooldown ?? 0) <= 0) {
-          m.windupTimer = 0.36;
+          m.windupTimer = isSmallQuiz ? 0.28 : 0.36;
           m.attackCooldown = this.settings.difficulty === 'pendekar' ? 1.45 : 1.9;
           soundEngine.playMonster();
         } else {
           const chaseMult = isEnraged ? 4.95 : 4.25;
           const spd = chaseMult * spec.speedMult * baseSpeedMult * calmMult;
-          if (distH > 1.8) {
+          if (distH > 1.55) {
             nextMx += (dxHero / distH) * spd * dt;
             nextMz += (dzHero / distH) * spd * dt;
           }
@@ -39074,7 +39085,7 @@ export class RpgWorldEngine {
           p.active = false;
           p.mesh.visible = false;
           this.hp = Math.max(0, this.hp - 1);
-          this.encounterGraceTimer = 1.6;
+          this.encounterGraceTimer = 0.95;
           soundEngine.playHurt();
           this.spawnBurst(this.heroPos.x, this.heroPos.y + 1.5, this.heroPos.z, 0xf43f5e, 14);
           this.triggerDamageFlash(1, 'Tembakan proyektil monster', {
@@ -40339,11 +40350,8 @@ export class RpgWorldEngine {
               id: `siege_escort_${m.id}`,
               x: mp.x,
               y: mp.y,
-              title:
-                m.schoolSiegeSlot === 0
-                  ? '💢 HANCURKAN SEKOLAH INI!!'
-                  : '🔥 DOBRAK PINTU GURU!!',
-              subtext: `${m.name} · HP ${m.mobHp ?? 3}/${m.maxMobHp ?? 3}`,
+              title: '💢 HANCURKAN SEKOLAH INI!! KELUAR KAU GURU!',
+              subtext: `${m.name} · HP ${m.mobHp ?? 4}/${m.maxMobHp ?? 4}`,
               kind: 'monster',
             });
           }
@@ -40358,7 +40366,7 @@ export class RpgWorldEngine {
             x: tp.x,
             y: tp.y,
             title: this.hasActiveSchoolSiegeMonsters()
-              ? '😱 Sekolah Desa Diserang 2 Monster!'
+              ? '😱 Sekolah Desa Diserang Monster Raksasa!'
               : '👩‍🏫 Ibu Guru Ratna di Sekolah Desa Sapaan',
             kind: 'npc_alert',
           });
@@ -41059,10 +41067,8 @@ export class RpgWorldEngine {
               y: mp.y,
               title: m.aggroActive
                 ? '😡 BERANI MENGGANGGU?! SERANG!!'
-                : m.schoolSiegeSlot === 0
-                ? '💢 HANCURKAN SEKOLAH INI!! KELUAR KAU GURU!'
-                : '🔥 DOBRAK PINTU SEKOLAH SEKARANG!!',
-              subtext: `⚔️ ${m.name} · HP ${m.mobHp ?? 3}/${m.maxMobHp ?? 3}`,
+                : '💢 HANCURKAN SEKOLAH INI!! KELUAR KAU GURU!',
+              subtext: `⚔️ ${m.name} · HP ${m.mobHp ?? 4}/${m.maxMobHp ?? 4}`,
               kind: 'monster',
             });
           }
@@ -41079,7 +41085,7 @@ export class RpgWorldEngine {
               schoolSiegeLeft > 0
                 ? this.nearbyNpcId === 'npc_guru_desa'
                   ? `⚠️ Hancurkan ${schoolSiegeLeft} Monster Pengamuk Dulu!`
-                  : '😱 Ibu Guru Berlindung · 2 Monster Mengamuk di Depan Sekolah!'
+                  : '😱 Ibu Guru Berlindung · Monster Raksasa Mengamuk di Depan Sekolah!'
                 : this.nearbyNpcId === 'npc_guru_desa'
                 ? isTeacherOutside
                   ? '👩‍🏫 Ibu Guru Ratna · Tekan E untuk Belajar'

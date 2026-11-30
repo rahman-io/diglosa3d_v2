@@ -3110,11 +3110,11 @@ export interface OverworldSurfaceSpawnTemplate {
 
 // 30 Monster Siang (Pagi/Siang/Sore): 21 Tanpa Tantangan Inggris (70%) + 9 Tantangan Inggris (30%)
 export const DAY_SURFACE_SPAWNS: OverworldSurfaceSpawnTemplate[] = [
-  // Desa Sapaan (4: 3 combat + 1 quiz)
-  { zoneId: 'desa_sapaan', name: 'Forest Slime', type: 'forest_slime', x: 12, z: 92, combatOnly: true },
-  { zoneId: 'desa_sapaan', name: 'Poison Beetle', type: 'poison_beetle', x: -32, z: 98, combatOnly: true },
-  { zoneId: 'desa_sapaan', name: 'Thorn Goblin', type: 'thorn_goblin', x: 18, z: 146, combatOnly: true },
-  { zoneId: 'desa_sapaan', name: 'Wild Boar Kata', type: 'wild_boar', x: -36, z: 140, combatOnly: false },
+  // Desa Sapaan (4: ditempatkan di tepi luar utara desa agar halaman awal & sekolah tidak penuh monster)
+  { zoneId: 'desa_sapaan', name: 'Forest Slime', type: 'forest_slime', x: 18, z: 84, combatOnly: true },
+  { zoneId: 'desa_sapaan', name: 'Poison Beetle', type: 'poison_beetle', x: -32, z: 92, combatOnly: true },
+  { zoneId: 'desa_sapaan', name: 'Thorn Goblin', type: 'thorn_goblin', x: 26, z: 76, combatOnly: true },
+  { zoneId: 'desa_sapaan', name: 'Wild Boar Kata', type: 'wild_boar', x: -38, z: 84, combatOnly: false },
 
   // Pasar Rasa (4: 3 combat + 1 quiz)
   { zoneId: 'pasar_rasa', name: 'Thorn Goblin', type: 'thorn_goblin', x: -92, z: 76, combatOnly: true },
@@ -3157,13 +3157,13 @@ export const DAY_SURFACE_SPAWNS: OverworldSurfaceSpawnTemplate[] = [
 
 // 50 Monster Malam: 35 Tanpa Tantangan Inggris (70%) + 15 Tantangan Inggris (30%)
 export const NIGHT_SURFACE_SPAWNS: OverworldSurfaceSpawnTemplate[] = [
-  // Desa Sapaan (7: 5 combat + 2 quiz)
+  // Desa Sapaan (7: ditempatkan di tepi luar utara desa agar halaman sekolah tidak penuh monster)
   { zoneId: 'desa_sapaan', name: 'Forest Slime', type: 'forest_slime', x: 12, z: 92, combatOnly: true },
   { zoneId: 'desa_sapaan', name: 'Forest Slime', type: 'forest_slime', x: -26, z: 86, combatOnly: true },
-  { zoneId: 'desa_sapaan', name: 'Poison Beetle', type: 'poison_beetle', x: -38, z: 108, combatOnly: true },
-  { zoneId: 'desa_sapaan', name: 'Thorn Goblin', type: 'thorn_goblin', x: 14, z: 132, combatOnly: true },
-  { zoneId: 'desa_sapaan', name: 'Thorn Goblin', type: 'thorn_goblin', x: 22, z: 148, combatOnly: true },
-  { zoneId: 'desa_sapaan', name: 'Wild Boar Kata', type: 'wild_boar', x: -34, z: 144, combatOnly: false },
+  { zoneId: 'desa_sapaan', name: 'Poison Beetle', type: 'poison_beetle', x: -38, z: 102, combatOnly: true },
+  { zoneId: 'desa_sapaan', name: 'Thorn Goblin', type: 'thorn_goblin', x: 22, z: 86, combatOnly: true },
+  { zoneId: 'desa_sapaan', name: 'Thorn Goblin', type: 'thorn_goblin', x: 30, z: 74, combatOnly: true },
+  { zoneId: 'desa_sapaan', name: 'Wild Boar Kata', type: 'wild_boar', x: -36, z: 86, combatOnly: false },
   { zoneId: 'desa_sapaan', name: 'Dire Wolf Kata', type: 'dire_wolf', x: 2, z: 78, combatOnly: false },
 
   // Pasar Rasa (7: 5 combat + 2 quiz)
