@@ -14017,7 +14017,7 @@ export class RpgWorldEngine {
       daylight,
       inTitleShowcase ? 0.85 : islandClearRatio * 0.85,
     );
-    const mistBlend = inTitleShowcase ? 0 : 1 - islandClearRatio;
+    const mistBlend = inTitleShowcase ? 0.14 : 1 - islandClearRatio;
 
     if (effectiveDaylight >= 0.5) {
       _skyColorScratch
@@ -14031,8 +14031,8 @@ export class RpgWorldEngine {
     _skyColorScratch.lerp(isDawn ? _skyDawnCol : _skyDuskCol, twilightGlow * 0.28 * mistBlend);
     if (inPrologueScene2) {
       _skyColorScratch.lerp(_hemiGndNightCol, 0.35 + stormMistT * 0.45);
-    } else if (!inTitleShowcase && !inProloguePeaceful) {
-      // Kabut tebal & mencekam menyelimuti seluruh pulau/desa yang belum bebas; pulau bebas bersinar normal
+    } else if (!inProloguePeaceful) {
+      // Kabut tebal & mencekam menyelimuti seluruh pulau/desa yang belum bebas; di layar judul hanya kabut tipis
       _skyColorScratch.lerp(_skyDayMistCol, effectiveDaylight * 0.72 * mistBlend);
       _skyColorScratch.lerp(
         _skyTenseMistCol,
@@ -14047,7 +14047,7 @@ export class RpgWorldEngine {
         THREE.MathUtils.lerp(0.05, 0.036, daylight) + twilightGlow * 0.006;
       const clearFogDensity = THREE.MathUtils.lerp(0.0068, 0.0042, effectiveDaylight);
       this.scene.fog.density = inTitleShowcase
-        ? 0
+        ? 0.0022
         : inPrologueScene2
         ? THREE.MathUtils.lerp(0.014, this.storyTimer >= 10.2 ? 0.028 : 0.036, stormMistT)
         : inProloguePeaceful
@@ -14056,9 +14056,11 @@ export class RpgWorldEngine {
     }
 
     if (this.worldMistMesh && this.worldMistMat) {
-      this.worldMistMesh.visible = !inTitleShowcase && !inProloguePeaceful;
+      this.worldMistMesh.visible = !inProloguePeaceful;
       this.worldMistMat.color.copy(_mistNightCol).lerp(_mistDayCol, daylight * 0.78);
-      this.worldMistMat.opacity = inPrologueScene2
+      this.worldMistMat.opacity = inTitleShowcase
+        ? 0.16
+        : inPrologueScene2
         ? THREE.MathUtils.lerp(0.08, 0.48, stormMistT)
         : THREE.MathUtils.lerp(0.56, 0.44, daylight) + twilightGlow * 0.05;
     }
