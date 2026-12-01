@@ -27,7 +27,7 @@ interface PedestalTheme {
 }
 
 const PEDESTAL_THEMES: Record<CharacterPresetId, PedestalTheme> = {
-  hoot_emerald: { baseHex: 0x5c3d24, capHex: 0x4ade80, accentHex: 0xfacc15 },
+  hoot_emerald: { baseHex: 0x6b7c15, capHex: 0x8ea31f, accentHex: 0x54bfff },
   aria_sky: { baseHex: 0x475569, capHex: 0x94a3b8, accentHex: 0x2dd4bf },
   karsa_crimson: { baseHex: 0x7c2d12, capHex: 0xd97706, accentHex: 0xf59e0b },
   raka_gold: { baseHex: 0x1e293b, capHex: 0x334155, accentHex: 0x22d3ee },
@@ -85,24 +85,25 @@ function applyCharacterShowcasePose(
   let exprMode: 'neutral' | 'tense' | 'fierce' = 'neutral';
 
   if (charId === 'hoot_emerald') {
-    // Hoot: Nimble owl hop, wing-sleeve flutter, raises Golden Lantern & curious owl head-tilts
-    const hop = sTime < 0.9 ? Math.abs(Math.sin(sTime * Math.PI * 2.2)) * 0.15 : 0;
-    const flap = act > 0.05 ? Math.sin(totalTime * 14) * 0.3 * act : 0;
-    targetBodyY = hop + Math.abs(Math.sin(totalTime * 2.8)) * 0.025;
-    targetBodyRotY = Math.sin(totalTime * 1.1) * 0.1 + intro * 0.22;
-    targetUpperX = 0.08 + act * 0.07;
-    targetUpperY = Math.sin(totalTime * 1.4) * 0.12;
-    targetHeadZ = 0.15 * Math.sin(totalTime * 1.35) + act * 0.16;
-    targetHeadY = Math.sin(totalTime * 1.9) * 0.26;
-    targetLeftArmX = -0.78 - act * 0.58 + Math.sin(totalTime * 2.4) * 0.06;
-    targetLeftArmY = -0.14;
-    targetLeftArmZ = 0.22 + act * 0.16;
-    targetRightArmX = -0.25 - act * 0.35;
-    targetRightArmZ = -0.28 - act * 0.52 - flap;
-    targetLeftLegX = -0.1 + act * 0.14;
-    targetRightLegX = 0.12 - act * 0.14;
-    targetLeftLegZ = 0.06;
-    targetRightLegZ = -0.06;
+    // Hoot: Confident Blocky Adventurer A-stance holding red-hilted broadsword cleanly
+    const stepBounce = sTime < 0.55 ? Math.sin((sTime / 0.55) * Math.PI) * 0.08 : 0;
+    targetBodyY = stepBounce + Math.sin(totalTime * 2.2) * 0.015;
+    targetBodyRotY = Math.sin(totalTime * 0.85) * 0.09 + intro * 0.14;
+    targetUpperX = 0.02 + act * 0.04;
+    targetUpperY = Math.sin(totalTime * 1.1) * 0.08 - act * 0.08;
+    targetHeadX = -0.02 + Math.sin(totalTime * 1.5) * 0.025;
+    targetHeadY = Math.sin(totalTime * 1.25) * 0.16;
+    targetHeadZ = 0.04 * Math.sin(totalTime * 1.15);
+    targetLeftArmX = -0.08 - act * 0.12 + Math.sin(totalTime * 2.0) * 0.03;
+    targetLeftArmY = 0.08;
+    targetLeftArmZ = 0.34 + act * 0.08;
+    targetRightArmX = -0.18 - act * 0.42 + Math.sin(totalTime * 2.0) * 0.04;
+    targetRightArmY = -0.14;
+    targetRightArmZ = -0.32 - act * 0.12;
+    targetLeftLegX = -0.04;
+    targetRightLegX = 0.04;
+    targetLeftLegZ = 0.09;
+    targetRightLegZ = -0.09;
   } else if (charId === 'aria_sky') {
     // Aria: Serene Grand Translator — holds glowing Rune Tome open & traces runes gracefully
     const castWave = Math.sin(totalTime * 3.8);
@@ -261,6 +262,10 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
   const activeCharacterRef = useRef<CharacterPresetId>(characterId);
   const showcaseTimeRef = useRef<number>(0);
   const rigRef = useRef<HeroAvatarRig | null>(null);
+  const pedestalGroupsRef = useRef<{
+    square: THREE.Group;
+    grassDisc: THREE.Group;
+  } | null>(null);
   const pedestalMatsRef = useRef<{
     base: SurfaceMaterial;
     cap: SurfaceMaterial;
@@ -361,9 +366,44 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
     glowDisc.rotation.x = -Math.PI / 2;
     glowDisc.position.y = 0.09;
 
-    pedestalGroup.add(baseBlock, capBlock, accentTrim, glowDisc);
+    const squarePedestal = new THREE.Group();
+    squarePedestal.add(baseBlock, capBlock, accentTrim, glowDisc);
+    squarePedestal.visible = initCharId !== 'hoot_emerald';
+
+    // Round Olive-Green Grass Disc Pedestal for Blocky Adventurer Hoot
+    const grassDiscGroup = new THREE.Group();
+    const grassDiscRimMat = palette.createSurfaceMat({ color: 0x6b7c15, roughness: 0.85, metalness: 0.05 });
+    const grassDiscTopMat = palette.createSurfaceMat({ color: 0x90a622, roughness: 0.8, metalness: 0.04 });
+    const grassBladeMat = palette.createSurfaceMat({ color: 0x76b02a, roughness: 0.78, metalness: 0.04 });
+    const discBase = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.22, 0.12, 32), grassDiscRimMat);
+    discBase.position.y = -0.02;
+    const discTop = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.18, 0.06, 32), grassDiscTopMat);
+    discTop.position.y = 0.05;
+    grassDiscGroup.add(discBase, discTop);
+    const tuftSpots: Array<[number, number, number]> = [
+      [-0.78, 0.45, 0.25],
+      [0.82, 0.38, -0.3],
+      [-0.58, -0.62, 0.15],
+      [0.64, -0.58, -0.2],
+    ];
+    for (const [tx, tz, rot] of tuftSpots) {
+      const tuft = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 0.08), grassBladeMat);
+      tuft.position.set(tx, 0.14, tz);
+      tuft.rotation.z = rot;
+      const tuftSide = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.13, 0.06), grassBladeMat);
+      tuftSide.position.set(tx + 0.06, 0.12, tz + 0.03);
+      tuftSide.rotation.z = -rot - 0.28;
+      grassDiscGroup.add(tuft, tuftSide);
+    }
+    grassDiscGroup.visible = initCharId === 'hoot_emerald';
+
+    pedestalGroup.add(squarePedestal, grassDiscGroup);
     pedestalGroup.position.y = -1.15;
     scene.add(pedestalGroup);
+    pedestalGroupsRef.current = {
+      square: squarePedestal,
+      grassDisc: grassDiscGroup,
+    };
     pedestalMatsRef.current = {
       base: pedBaseMat,
       cap: pedCapMat,
@@ -518,6 +558,7 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
     return () => {
       disposed = true;
       rigRef.current = null;
+      pedestalGroupsRef.current = null;
       pedestalMatsRef.current = null;
       window.cancelAnimationFrame(frameId);
       window.clearTimeout(timerId);
@@ -549,6 +590,12 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
     const rig = rigRef.current;
     if (rig) {
       applyHeroAppearance(rig, getCharacterPreset(characterId).colors, characterId);
+    }
+    const pGroups = pedestalGroupsRef.current;
+    if (pGroups) {
+      const isHoot = characterId === 'hoot_emerald';
+      pGroups.grassDisc.visible = isHoot;
+      pGroups.square.visible = !isHoot;
     }
     const mats = pedestalMatsRef.current;
     if (mats) {

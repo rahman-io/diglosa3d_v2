@@ -77,8 +77,9 @@ function renderBatch(
     };
 
     for (const heroId of missingHeroes) {
-      const rig = createHeroAvatar(palette);
-      applyHeroAppearance(rig, getCharacterPreset(heroId).colors);
+      const colors = getCharacterPreset(heroId).colors;
+      const rig = createHeroAvatar(palette, colors, heroId);
+      applyHeroAppearance(rig, colors, heroId);
       cachedHeroPortraits[heroId] = snapObject(rig.root, 0.34);
     }
 
