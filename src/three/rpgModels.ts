@@ -110,7 +110,8 @@ type IdleActionKind =
   | 'yawn_stretch'
   | 'posture_shift'
   | 'leg_bounce'
-  | 'chin_daydream';
+  | 'chin_daydream'
+  | 'sword_kata';
 
 interface IdleBehaviorSample {
   action: IdleActionKind;
@@ -147,9 +148,11 @@ function computeIdleBehavior(elapsed: number, phase = 0): IdleBehaviorSample {
   const side = Math.sin(slot * 9.13 + phase * 3.1) >= 0 ? 1 : -1;
 
   const actions: IdleActionKind[] = [
+    'sword_kata',
     'scan',
     'scratch',
     'posture_shift',
+    'sword_kata',
     'yawn_stretch',
     'leg_bounce',
     'chin_daydream',
@@ -1770,6 +1773,23 @@ export function applyHeroWeaponPose(
       targetHeadX -= pitchShift * 0.72;
       targetUpperX -= pitchShift * 0.34;
     }
+  } else if (rig.activePresetId === 'hoot_emerald' && (aimAlpha > 0.05 || recoil > 0.02)) {
+    // Hoot Broadsword Combat Guard & Diagonal Cleave (BattleArenaCanvas / unarmed combat pose)
+    const slash = THREE.MathUtils.clamp(recoil, 0, 1);
+    targetUpperY = THREE.MathUtils.lerp(-0.34, 0.52, slash) * aimAlpha;
+    targetUpperX = THREE.MathUtils.lerp(0.08, 0.24, slash) * aimAlpha;
+    targetHeadY = -targetUpperY * 0.75;
+    targetRightArmX = THREE.MathUtils.lerp(-0.98, -2.05 + slash * 1.85, aimAlpha);
+    targetRightArmY = THREE.MathUtils.lerp(-0.18, 0.34, slash) * aimAlpha;
+    targetRightArmZ = THREE.MathUtils.lerp(-0.36, 0.56, slash) * aimAlpha;
+    targetLeftArmX = THREE.MathUtils.lerp(-0.78, 0.36, slash) * aimAlpha;
+    targetLeftArmZ = THREE.MathUtils.lerp(0.28, 0.45, slash) * aimAlpha;
+    if (!moving) {
+      targetLeftLegX = THREE.MathUtils.lerp(-0.18, -0.38, slash);
+      targetRightLegX = THREE.MathUtils.lerp(0.18, 0.36, slash);
+      targetLeftLegZ = 0.09;
+      targetRightLegZ = -0.09;
+    }
   }
 
   let targetUpperZ = 0;
@@ -1838,6 +1858,42 @@ export function applyHeroWeaponPose(
         targetLeftArmX = THREE.MathUtils.lerp(targetLeftArmX, -1.72, e);
         targetLeftArmZ = THREE.MathUtils.lerp(targetLeftArmZ, -0.4, e);
       }
+    } else if (idle.action === 'sword_kata' && rig.activePresetId === 'hoot_emerald' && !hasWeapon) {
+      // Hoot's signature 2-hit practice sword combo + agile guard on Title Screen & overworld idle!
+      const t = idle.t;
+      if (t < 0.32) {
+        const p = t / 0.32;
+        const slash1 = Math.sin(p * Math.PI);
+        targetUpperY = THREE.MathUtils.lerp(-0.45, 0.55, p) * e;
+        targetUpperX = 0.16 * slash1 * e;
+        targetRightArmX = THREE.MathUtils.lerp(-2.05, -0.25, p) * e;
+        targetRightArmZ = THREE.MathUtils.lerp(-0.45, 0.48, p) * e;
+        targetLeftArmX = THREE.MathUtils.lerp(-0.72, 0.32, p) * e;
+        targetLeftArmZ = 0.38 * e;
+        targetLeftLegX = -0.28 * slash1 * e;
+        targetRightLegX = 0.28 * slash1 * e;
+      } else if (t < 0.64) {
+        const p = (t - 0.32) / 0.32;
+        const slash2 = Math.sin(p * Math.PI);
+        targetUpperY = THREE.MathUtils.lerp(0.55, -0.58, p) * e;
+        targetUpperX = -0.06 * slash2 * e;
+        targetRightArmX = THREE.MathUtils.lerp(-0.25, -1.55, p) * e;
+        targetRightArmZ = THREE.MathUtils.lerp(0.48, -0.66, p) * e;
+        targetLeftArmX = THREE.MathUtils.lerp(0.32, -1.18, p) * e;
+        targetLeftArmZ = 0.28 * e;
+        targetLeftLegX = 0.24 * slash2 * e;
+        targetRightLegX = -0.26 * slash2 * e;
+      } else {
+        // Confident blade-on-shoulder hero finish
+        targetUpperY = 0.14 * e;
+        targetHeadY = -0.18 * e;
+        targetRightArmX = THREE.MathUtils.lerp(targetRightArmX, -2.18, e);
+        targetRightArmZ = THREE.MathUtils.lerp(targetRightArmZ, -0.32, e);
+        targetLeftArmX = THREE.MathUtils.lerp(targetLeftArmX, 0.14, e);
+        targetLeftArmZ = THREE.MathUtils.lerp(targetLeftArmZ, 0.46, e);
+      }
+      targetLeftLegZ = 0.08;
+      targetRightLegZ = -0.08;
     }
   }
 
