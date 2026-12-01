@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { soundEngine } from '../audio/soundEngine';
-import { getCharacterPreset } from '../data/characterPresets';
 import { getWordOfTheDay } from '../data/vocabCatalog';
 import { CharacterPresetId, LearningModeType } from '../types/game';
 import { isFullscreenActive, toggleAppFullscreen } from '../utils/fullscreen';
@@ -68,7 +67,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [isFs, setIsFs] = useState(false);
   const wotd = getWordOfTheDay();
-  const preset = getCharacterPreset(characterId);
   const resolvedPlayerName = playerName.trim() || 'Petualang';
 
   useEffect(() => {
@@ -109,22 +107,20 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 setShowQuickMenu(false);
                 onOpenProfile();
               }}
-              title="Menu Profil & Nama Karakter"
-              className="inline-flex max-w-[140px] items-center gap-1.5 rounded-full border-2 border-amber-300/65 bg-slate-950/92 py-1 pl-1 pr-2.5 text-left text-white shadow-lg transition hover:border-amber-300 hover:bg-slate-900 sm:max-w-[200px] sm:pr-3"
+              aria-label={`Menu Profil · ${resolvedPlayerName}`}
+              title={`Menu Profil · ${resolvedPlayerName}`}
+              className="group inline-flex items-center gap-2 rounded-full transition-transform hover:scale-105 active:scale-95"
             >
-              <span
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/40 text-xs font-black text-white shadow sm:h-8 sm:w-8"
-                style={{ backgroundColor: preset.badgeColor }}
-              >
-                {resolvedPlayerName.slice(0, 1).toUpperCase()}
+              <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full sm:h-12 sm:w-12">
+                <img
+                  src="./assets/ui/menu_profile.png"
+                  alt="Menu Profil"
+                  className="pointer-events-none h-full w-full select-none object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.45)]"
+                  draggable={false}
+                />
               </span>
-              <span className="min-w-0 leading-tight">
-                <span className="block truncate text-[11px] font-black text-amber-100 sm:text-xs">
-                  {resolvedPlayerName}
-                </span>
-                <span className="block truncate text-[9px] font-bold text-cyan-300">
-                  Menu Profil
-                </span>
+              <span className="hidden max-w-[120px] truncate text-left text-xs font-extrabold text-amber-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] sm:block">
+                {resolvedPlayerName}
               </span>
             </button>
           )}
