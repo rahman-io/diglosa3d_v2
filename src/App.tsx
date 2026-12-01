@@ -1,11 +1,11 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
-import { RotateCw, Smartphone } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
 import { AssetDownloaderScreen } from './components/AssetDownloaderScreen';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import type { AcademySkillMode } from './components/IeltsAcademyModal';
 import type { IslandPaywallReason } from './components/IslandPaywallModal';
+import { LandscapeOnboardingGate } from './components/LandscapeOnboardingGate';
 import { LoginGateScreen } from './components/LoginGateScreen';
 import {
   getGlobalPwaInstallState,
@@ -3573,31 +3573,13 @@ function DiglosaRpgApp() {
       </Suspense>
 
       {isPortraitTouch && (
-        <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0f172a]/96 p-6 text-center text-white">
-          <div className="relative mb-4 flex h-20 w-20 items-center justify-center rounded-3xl border-2 border-amber-300/60 bg-amber-500/15 text-amber-300 shadow-xl">
-            <Smartphone className="h-10 w-10 rotate-90" />
-            <RotateCw className="absolute -right-2 -top-2 h-6 w-6 animate-spin rounded-full bg-slate-900 p-1 text-cyan-300 [animation-duration:3s]" />
-          </div>
-          <h2 className="text-xl font-black tracking-tight text-amber-200">
-            Wajib Posisi Landscape
-          </h2>
-          <p className="mt-2 max-w-xs text-xs font-medium leading-relaxed text-slate-300">
-            Putar HP ke posisi mendatar (landscape), atau ketuk tombol di bawah untuk mengunci
-            layar penuh otomatis dalam mode landscape.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setAlwaysFullscreenPref(true);
-              setLandscapeOnlyPref(true);
-              void requestAppFullscreen(true);
-            }}
-            className="mt-5 inline-flex items-center gap-2 rounded-full border-2 border-[#14532d] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-6 py-3 text-sm font-black text-white shadow-[0_4px_0_#14532d] transition active:translate-y-0.5"
-          >
-            <RotateCw className="h-4 w-4" />
-            <span>Aktifkan Landscape &amp; Layar Penuh</span>
-          </button>
-        </div>
+        <LandscapeOnboardingGate
+          onGetStarted={async () => {
+            setAlwaysFullscreenPref(true);
+            setLandscapeOnlyPref(true);
+            await requestAppFullscreen(true);
+          }}
+        />
       )}
 
       {showAssetDownloader && (
