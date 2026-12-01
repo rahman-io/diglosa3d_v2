@@ -671,7 +671,7 @@ export const PlayLobbyModal: React.FC<PlayLobbyModalProps> = ({
                         className="rounded-md border border-white/25 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-white shadow"
                         style={{ backgroundColor: activePreset.badgeColor }}
                       >
-                        {activePreset.ageLabel}
+                        {activePreset.gender === 'female' ? 'Cewek' : 'Cowok'} · {activePreset.ageLabel}
                       </span>
                       <span className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-slate-950/75 px-2 py-0.5 text-[10px] font-bold text-slate-200">
                         <RotateCw className="h-3 w-3 text-cyan-300" />
@@ -737,7 +737,7 @@ export const PlayLobbyModal: React.FC<PlayLobbyModalProps> = ({
                         <span>Heroes (6 Karakter 3D)</span>
                       </span>
                       <span className="text-[11px] font-semibold text-slate-300">
-                        Pilih 1 karakter untuk petualanganmu
+                        4 Cowok · 2 Cewek
                       </span>
                     </div>
 
