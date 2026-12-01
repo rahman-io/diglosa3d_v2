@@ -70,6 +70,10 @@ export interface HeroAvatarRig {
   karsaShowcaseAxe?: THREE.Group;
   rakaSmileGroup?: THREE.Group;
   rakaShowcaseSpear?: THREE.Group;
+  lunaSmileGroup?: THREE.Group;
+  lunaFlashlightProp?: THREE.Group;
+  lunaShowcaseBow?: THREE.Group;
+  lunaShowcaseArrow?: THREE.Group;
   leftSleeveMesh?: THREE.Mesh;
   rightSleeveMesh?: THREE.Mesh;
   appearanceMats?: {
@@ -120,7 +124,8 @@ type IdleActionKind =
   | 'sword_kata'
   | 'aria_sword_kata'
   | 'brawler_smash'
-  | 'spear_kata';
+  | 'spear_kata'
+  | 'bow_kata';
 
 interface IdleBehaviorSample {
   action: IdleActionKind;
@@ -161,6 +166,7 @@ function computeIdleBehavior(elapsed: number, phase = 0): IdleBehaviorSample {
     'aria_sword_kata',
     'brawler_smash',
     'spear_kata',
+    'bow_kata',
     'scan',
     'scratch',
     'posture_shift',
@@ -168,6 +174,7 @@ function computeIdleBehavior(elapsed: number, phase = 0): IdleBehaviorSample {
     'aria_sword_kata',
     'brawler_smash',
     'spear_kata',
+    'bow_kata',
     'yawn_stretch',
     'leg_bounce',
     'chin_daydream',
@@ -445,7 +452,8 @@ export function createHeroAvatar(
     presetId === 'hoot_emerald' ||
     presetId === 'aria_sky' ||
     presetId === 'karsa_crimson' ||
-    presetId === 'raka_gold';
+    presetId === 'raka_gold' ||
+    presetId === 'luna_violet';
   const standardBaseParts: THREE.Object3D[] = [];
   const regStandard = (parent: THREE.Object3D, obj: THREE.Object3D) => {
     parent.add(obj);
@@ -503,8 +511,10 @@ export function createHeroAvatar(
   const isAriaInit = presetId === 'aria_sky';
   const isKarsaInit = presetId === 'karsa_crimson';
   const isRakaInit = presetId === 'raka_gold';
-  const isCustomFaceInit = isHootInit || isAriaInit || isKarsaInit || isRakaInit;
-  const eyeZInit = isHootInit || isKarsaInit ? 0.442 : isRakaInit ? 0.436 : isAriaInit ? 0.432 : 0.42;
+  const isLunaInit = presetId === 'luna_violet';
+  const isCustomFaceInit = isHootInit || isAriaInit || isKarsaInit || isRakaInit || isLunaInit;
+  const eyeZInit =
+    isHootInit || isKarsaInit ? 0.442 : isRakaInit ? 0.436 : isAriaInit || isLunaInit ? 0.432 : 0.42;
   const eyeMat = palette.getMat(0x141216, 'gloss');
   const rightEye = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.205, 0.056), eyeMat);
   rightEye.position.set(isCustomFaceInit ? -0.185 : -0.2, isCustomFaceInit ? 0.42 : 0.41, eyeZInit);
@@ -524,16 +534,26 @@ export function createHeroAvatar(
   }
 
   const browMat = palette.getMat(0x3b1e0d, 'matte');
-  const browZInit = isHootInit || isKarsaInit ? 0.444 : isRakaInit ? 0.438 : isAriaInit ? 0.434 : 0.428;
-  const browYInit = isHootInit ? 0.575 : isKarsaInit ? 0.568 : isRakaInit ? 0.568 : isAriaInit ? 0.562 : 0.515;
+  const browZInit =
+    isHootInit || isKarsaInit ? 0.444 : isRakaInit ? 0.438 : isAriaInit || isLunaInit ? 0.434 : 0.428;
+  const browYInit =
+    isHootInit ? 0.575 : isKarsaInit || isRakaInit ? 0.568 : isAriaInit || isLunaInit ? 0.562 : 0.515;
   const rightBrow = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.052, 0.05), browMat);
   rightBrow.position.set(isCustomFaceInit ? -0.185 : -0.2, browYInit, browZInit);
-  rightBrow.scale.set(isCustomFaceInit ? 0.88 : 1, isAriaInit ? 0.72 : isHootInit || isKarsaInit ? 1.08 : 1, 1);
+  rightBrow.scale.set(
+    isCustomFaceInit ? 0.88 : 1,
+    isAriaInit || isLunaInit ? 0.72 : isHootInit || isKarsaInit ? 1.08 : 1,
+    1,
+  );
   rightBrow.rotation.z = isKarsaInit ? -0.16 : 0;
   rightBrow.visible = isCustomFaceInit;
   const leftBrow = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.052, 0.05), browMat);
   leftBrow.position.set(isCustomFaceInit ? 0.185 : 0.2, browYInit, browZInit);
-  leftBrow.scale.set(isCustomFaceInit ? 0.88 : 1, isAriaInit ? 0.72 : isHootInit || isKarsaInit ? 1.08 : 1, 1);
+  leftBrow.scale.set(
+    isCustomFaceInit ? 0.88 : 1,
+    isAriaInit || isLunaInit ? 0.72 : isHootInit || isKarsaInit ? 1.08 : 1,
+    1,
+  );
   leftBrow.rotation.z = isKarsaInit ? 0.16 : 0;
   leftBrow.visible = isCustomFaceInit;
   const mouthMat = palette.getMat(0x2a1810, 'matte');
@@ -1804,57 +1824,332 @@ export function createHeroAvatar(
     }
   }
 
-  // --- 5. LUNA (Penjaga Alam): Forest Flower Circlet + Braided Hair + Quiver + Nature Bow ---
+  // --- 5. LUNA (Character #6 - Penjaga Alam): Pink Hair + Cyan Goggles + Pink/Yellow Jacket + Olive Cargo Pants + Flashlight + Wooden Recurve Bow ---
+  let lunaSmileGroup!: THREE.Group;
+  let lunaFlashlightProp!: THREE.Group;
+  let lunaShowcaseBow!: THREE.Group;
+  let lunaShowcaseArrow!: THREE.Group;
   {
+    const lPinkHair = hatMat; // 0xe0488e vibrant magenta-pink hair
+    const lPinkHairShade = palette.createSurfaceMat({ color: 0xc23175, roughness: 0.76, metalness: 0.04 });
+    const lPinkJacket = tunic; // 0xe0488e front explorer jacket
+    const lPinkJacketShade = palette.createSurfaceMat({ color: 0xc63578, roughness: 0.78, metalness: 0.05 });
+    const lYellowBack = pack; // 0xf2be22 golden-yellow jacket back panel
+    const lCharcoalShirt = palette.createSurfaceMat({ color: 0x262e38, roughness: 0.82, metalness: 0.06 });
+    const lStrapTaupe = palette.createSurfaceMat({ color: 0x5c575e, roughness: 0.74, metalness: 0.1 });
+    const lGoggleSilver = palette.createSurfaceMat({ color: 0x9aa4b4, roughness: 0.34, metalness: 0.65 });
+    const lGoggleRim = palette.createSurfaceMat({ color: 0x677282, roughness: 0.44, metalness: 0.45 });
+    const lGoggleLens = featherMat; // 0x7dd3fc sky-cyan glass lenses
+    const lCargoOlive = pants; // 0x314a3f dark olive cargo trousers
+    const lCargoShade = palette.createSurfaceMat({ color: 0x253a30, roughness: 0.82, metalness: 0.05 });
+    const lBeltDark = palette.createSurfaceMat({ color: 0x2b2d34, roughness: 0.76, metalness: 0.1 });
+    const lBuckleMat = palette.createSurfaceMat({ color: 0xa4adb9, roughness: 0.35, metalness: 0.68 });
+    const lBootGray = palette.createSurfaceMat({ color: 0x3b424c, roughness: 0.76, metalness: 0.08 });
+    const lBootSoleMat = palette.createSurfaceMat({ color: 0x1e2229, roughness: 0.88, metalness: 0.05 });
+    const lNoseSkin = palette.createSurfaceMat({ color: 0xe6af87, roughness: 0.82, metalness: 0.04 });
+    const lBlushMat = palette.createSurfaceMat({ color: 0xf1a188, roughness: 0.85, metalness: 0.02 });
+    const lLipMat = palette.getMat(0x7c3e2b, 'matte');
+    const lTorchYellow = palette.createSurfaceMat({ color: 0xfacc15, roughness: 0.42, metalness: 0.18 });
+    const lTorchLens = palette.createSurfaceMat({ color: 0xfef08a, roughness: 0.2, metalness: 0.08 });
+    const lWalnutWood = palette.createSurfaceMat({ color: 0x6b3e1e, roughness: 0.72, metalness: 0.06 });
+    const lAshWood = palette.createSurfaceMat({ color: 0xa47148, roughness: 0.7, metalness: 0.05 });
+    const lHornTip = palette.createSurfaceMat({ color: 0x2b211a, roughness: 0.65, metalness: 0.12 });
+    const lBowString = palette.createSurfaceMat({ color: 0xe5dcc8, roughness: 0.8, metalness: 0.02 });
+    const lArrowSteel = palette.createSurfaceMat({ color: 0xd5dde8, roughness: 0.26, metalness: 0.82 });
+
+    // 5A. Head, Feminine Face Features, Pink Bob/Framing Hair & Forehead Cyan Goggles
     const lHead = new THREE.Group();
-    const lHairTop = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.24, 0.86), hairWarmBrown);
-    lHairTop.position.set(0, 0.8, -0.02);
-    const lHairBack = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.86, 0.26), hairWarmBrown);
-    lHairBack.position.set(0, 0.34, -0.36);
-    const braidL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.72, 0.22), hairWarmBrown);
-    braidL.position.set(0.42, 0.14, 0.16);
-    const braidR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.72, 0.22), hairWarmBrown);
-    braidR.position.set(-0.42, 0.14, 0.16);
-    const circlet = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.13, 0.9), greenLeaf);
-    circlet.position.set(0, 0.68, 0);
-    const flower1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.1), pinkAccent);
-    flower1.position.set(0.24, 0.72, 0.44);
-    const flower2 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.1), gold);
-    flower2.position.set(-0.22, 0.72, 0.44);
-    lHead.add(lHairTop, lHairBack, braidL, braidR, circlet, flower1, flower2);
+    const lHeadCube = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.84, 0.84), skin);
+    lHeadCube.position.set(0, 0.43, 0);
+    lHeadCube.castShadow = true;
+
+    const lNose = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.045), lNoseSkin);
+    lNose.position.set(0, 0.295, 0.438);
+
+    const lCheekL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.055, 0.02), lBlushMat);
+    lCheekL.position.set(0.28, 0.265, 0.42);
+    const lCheekR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.055, 0.02), lBlushMat);
+    lCheekR.position.set(-0.28, 0.265, 0.42);
+
+    const lLashL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.042, 0.03), eyeMat);
+    lLashL.position.set(0.245, 0.495, 0.43);
+    const lLashR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.042, 0.03), eyeMat);
+    lLashR.position.set(-0.245, 0.495, 0.43);
+
+    lunaSmileGroup = new THREE.Group();
+    const lSmileBase = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.034, 0.034), lLipMat);
+    lSmileBase.position.set(0, 0.18, 0.432);
+    const lSmileCornerL = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.034, 0.034), lLipMat);
+    lSmileCornerL.position.set(0.07, 0.2, 0.432);
+    const lSmileCornerR = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.034, 0.034), lLipMat);
+    lSmileCornerR.position.set(-0.07, 0.2, 0.432);
+    lunaSmileGroup.add(lSmileBase, lSmileCornerL, lSmileCornerR);
+
+    // Pink Hair Crown, Parted Side Bangs & Chunky Back Hair
+    const lHairCrown = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.22, 0.92), lPinkHair);
+    lHairCrown.position.set(0, 0.83, -0.02);
+    lHairCrown.castShadow = true;
+    const lHairCrownTop = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.08, 0.8), lPinkHair);
+    lHairCrownTop.position.set(0, 0.94, -0.02);
+    const lHairForeheadL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.11), lPinkHair);
+    lHairForeheadL.position.set(0.36, 0.67, 0.415);
+    const lHairForeheadR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.11), lPinkHair);
+    lHairForeheadR.position.set(-0.36, 0.67, 0.415);
+    const lHairSideL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, 0.72), lPinkHair);
+    lHairSideL.position.set(0.45, 0.43, -0.08);
+    lHairSideL.castShadow = true;
+    const lHairSideR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, 0.72), lPinkHair);
+    lHairSideR.position.set(-0.45, 0.43, -0.08);
+    lHairSideR.castShadow = true;
+    const lHairCheekTipL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.46, 0.2), lPinkHair);
+    lHairCheekTipL.position.set(0.45, 0.36, 0.25);
+    const lHairCheekTipR = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.46, 0.2), lPinkHair);
+    lHairCheekTipR.position.set(-0.45, 0.36, 0.25);
+    const lHairCheekShadeL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.38, 0.16), lPinkHairShade);
+    lHairCheekShadeL.position.set(0.41, 0.28, 0.26);
+    const lHairCheekShadeR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.38, 0.16), lPinkHairShade);
+    lHairCheekShadeR.position.set(-0.41, 0.28, 0.26);
+    const lHairBackMain = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.66, 0.2), lPinkHair);
+    lHairBackMain.position.set(0, 0.45, -0.42);
+    lHairBackMain.castShadow = true;
+    const lHairBackTrim = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.12, 0.18), lPinkHairShade);
+    lHairBackTrim.position.set(0, 0.1, -0.4);
+
+    // Explorer Goggles & Full Wraparound Strap (Character #6 signature!)
+    const lGoggleStrapSideL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.12, 0.94), lStrapTaupe);
+    lGoggleStrapSideL.position.set(0.505, 0.77, -0.02);
+    const lGoggleStrapSideR = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.12, 0.94), lStrapTaupe);
+    lGoggleStrapSideR.position.set(-0.505, 0.77, -0.02);
+    const lGoggleStrapBack = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.12, 0.12), lStrapTaupe);
+    lGoggleStrapBack.position.set(0, 0.77, -0.48);
+    const lGoggleBridge = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.08), lGoggleRim);
+    lGoggleBridge.position.set(0, 0.77, 0.46);
+
+    const makeGoggleCup = (gx: number): THREE.Group => {
+      const cup = new THREE.Group();
+      cup.position.set(gx, 0.77, 0.465);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.21, 0.11), lGoggleSilver);
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.17, 0.125), lGoggleRim);
+      const lens = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.125, 0.14), lGoggleLens);
+      cup.add(frame, rim, lens);
+      return cup;
+    };
+    const lGoggleL = makeGoggleCup(0.22);
+    const lGoggleR = makeGoggleCup(-0.22);
+
+    lHead.add(
+      lHeadCube,
+      lNose,
+      lCheekL,
+      lCheekR,
+      lLashL,
+      lLashR,
+      lunaSmileGroup,
+      lHairCrown,
+      lHairCrownTop,
+      lHairForeheadL,
+      lHairForeheadR,
+      lHairSideL,
+      lHairSideR,
+      lHairCheekTipL,
+      lHairCheekTipR,
+      lHairCheekShadeL,
+      lHairCheekShadeR,
+      lHairBackMain,
+      lHairBackTrim,
+      lGoggleStrapSideL,
+      lGoggleStrapSideR,
+      lGoggleStrapBack,
+      lGoggleBridge,
+      lGoggleL,
+      lGoggleR,
+    );
     regVariant('luna_violet', headGroup, lHead);
 
+    // 5B. Upper Body: Open Pink Explorer Jacket Front + Dark Shirt + Silver Belt + Yellow Back Jacket w/ Charcoal V-Yoke
     const lBody = new THREE.Group();
-    const sashStrap = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.04, 0.64), boot);
-    sashStrap.position.set(0, 0.52, 0);
-    sashStrap.rotation.z = 0.55;
-    const quiver = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.76, 0.28), boot);
-    quiver.position.set(0.18, 0.64, -0.44);
-    quiver.rotation.z = -0.3;
-    const arrowFletch = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.26), greenLeaf);
-    arrowFletch.position.set(0.3, 1.02, -0.44);
-    lBody.add(sashStrap, quiver, arrowFletch);
+    const lNeck = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.36), skin);
+    lNeck.position.set(0, 0.96, 0.01);
+
+    const lInnerShirt = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.94, 0.5), lCharcoalShirt);
+    lInnerShirt.position.set(0, 0.49, 0.01);
+
+    // Front Pink Explorer Jacket Panels & Lapels
+    const lJacketFrontL = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.82, 0.34), lPinkJacket);
+    lJacketFrontL.position.set(0.29, 0.54, 0.12);
+    lJacketFrontL.castShadow = true;
+    const lJacketFrontR = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.82, 0.34), lPinkJacket);
+    lJacketFrontR.position.set(-0.29, 0.54, 0.12);
+    lJacketFrontR.castShadow = true;
+    const lJacketLapelL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.42, 0.08), lPinkJacketShade);
+    lJacketLapelL.position.set(0.16, 0.68, 0.29);
+    lJacketLapelL.rotation.z = -0.14;
+    const lJacketLapelR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.42, 0.08), lPinkJacketShade);
+    lJacketLapelR.position.set(-0.16, 0.68, 0.29);
+    lJacketLapelR.rotation.z = 0.14;
+    const lJacketCollarL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.13, 0.46), lPinkJacket);
+    lJacketCollarL.position.set(0.24, 0.93, 0.02);
+    const lJacketCollarR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.13, 0.46), lPinkJacket);
+    lJacketCollarR.position.set(-0.24, 0.93, 0.02);
+
+    // Back Golden-Yellow Jacket + Dark Charcoal V-Collar Yoke & Dark Hem (matching Character #6 back turnaround!)
+    const lJacketBack = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.82, 0.26), lYellowBack);
+    lJacketBack.position.set(0, 0.54, -0.16);
+    lJacketBack.castShadow = true;
+    const lBackVTop = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 0.06), lCharcoalShirt);
+    lBackVTop.position.set(0, 0.84, -0.275);
+    const lBackVMid = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.06), lCharcoalShirt);
+    lBackVMid.position.set(0, 0.7, -0.275);
+    const lBackVTip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.06), lCharcoalShirt);
+    lBackVTip.position.set(0, 0.58, -0.275);
+    const lBackHem = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.11, 0.28), lCharcoalShirt);
+    lBackHem.position.set(0, 0.12, -0.16);
+
+    // Waist Belt & Silver Buckle
+    const lBelt = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.12, 0.56), lBeltDark);
+    lBelt.position.set(0, 0.11, 0.02);
+    const lBuckle = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.13, 0.06), lBuckleMat);
+    lBuckle.position.set(0, 0.11, 0.295);
+
+    lBody.add(
+      lNeck,
+      lInnerShirt,
+      lJacketFrontL,
+      lJacketFrontR,
+      lJacketLapelL,
+      lJacketLapelR,
+      lJacketCollarL,
+      lJacketCollarR,
+      lJacketBack,
+      lBackVTop,
+      lBackVMid,
+      lBackVTip,
+      lBackHem,
+      lBelt,
+      lBuckle,
+    );
     regVariant('luna_violet', upperBody, lBody);
 
-    for (const arm of [leftArm, rightArm]) {
-      const vineWrap = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.34), greenLeaf);
-      vineWrap.position.y = -0.46;
-      regVariant('luna_violet', arm, vineWrap);
+    // 5C. Olive-Green Cargo Pants + Thigh Pockets + Dark Charcoal Explorer Boots
+    for (const [leg, dir] of [
+      [leftLeg, 1],
+      [rightLeg, -1],
+    ] as const) {
+      const lLegGroup = new THREE.Group();
+      const lTrouser = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.54, 0.36), lCargoOlive);
+      lTrouser.position.set(0, -0.27, 0);
+      lTrouser.castShadow = true;
+      const lCargoPocket = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.24, 0.26), lCargoShade);
+      lCargoPocket.position.set(dir * 0.19, -0.3, 0);
+      const lTrouserHem = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.09, 0.39), lCargoShade);
+      lTrouserHem.position.set(0, -0.57, 0);
+      const lBootShaft = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.36), lBootGray);
+      lBootShaft.position.set(0, -0.7, 0.01);
+      const lBootFoot = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.19, 0.46), lBootGray);
+      lBootFoot.position.set(0, -0.87, 0.05);
+      lBootFoot.castShadow = true;
+      const lBootSole = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.07, 0.48), lBootSoleMat);
+      lBootSole.position.set(0, -1.0, 0.05);
+      lLegGroup.add(lTrouser, lCargoPocket, lTrouserHem, lBootShaft, lBootFoot, lBootSole);
+      regVariant('luna_violet', leg, lLegGroup);
     }
 
-    const bow = new THREE.Group();
-    bow.position.set(0.12, -0.68, 0.14);
-    const bowGrip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.46, 0.12), boot);
-    const bowTop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.1), greenLeaf);
-    bowTop.position.set(0, 0.38, -0.1);
-    bowTop.rotation.x = 0.45;
-    const bowBot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.1), greenLeaf);
-    bowBot.position.set(0, -0.38, -0.1);
-    bowBot.rotation.x = -0.45;
-    const bowString = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.15, 0.03), owlCream);
-    bowString.position.set(0, 0, -0.2);
-    bow.add(bowGrip, bowTop, bowBot, bowString);
-    regVariant('luna_violet', leftArm, bow);
+    // 5D. Sleeves (Pink Front / Yellow Back + Dark Cuffs), Handheld Flashlight & Realistic Hardwood Recurve Bow + Arrow
+    for (const [arm, dir] of [
+      [leftArm, 1],
+      [rightArm, -1],
+    ] as const) {
+      const lArmGroup = new THREE.Group();
+      const lUpperSleeveF = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.34, 0.17), lPinkJacket);
+      lUpperSleeveF.position.set(0, -0.14, 0.08);
+      lUpperSleeveF.castShadow = true;
+      const lUpperSleeveB = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.34, 0.16), lYellowBack);
+      lUpperSleeveB.position.set(0, -0.14, -0.08);
+      lUpperSleeveB.castShadow = true;
+
+      const lForearm = new THREE.Group();
+      lForearm.position.set(0, -0.28, 0);
+      lForearm.rotation.x = -0.18;
+
+      const lLowerSleeveF = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.22, 0.17), lPinkJacketShade);
+      lLowerSleeveF.position.set(0, -0.1, 0.08);
+      const lLowerSleeveB = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.22, 0.16), lYellowBack);
+      lLowerSleeveB.position.set(0, -0.1, -0.08);
+      const lDarkCuff = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.08, 0.34), lCharcoalShirt);
+      lDarkCuff.position.set(0, -0.22, 0);
+      const lHand = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.2, 0.24), skin);
+      lHand.position.set(0, -0.34, 0);
+      const lThumb = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.11, 0.095), skin);
+      lThumb.position.set(dir * -0.1, -0.3, 0.1);
+
+      lForearm.add(lUpperSleeveF, lUpperSleeveB, lLowerSleeveF, lLowerSleeveB, lDarkCuff, lHand, lThumb);
+      // Keep upper sleeves anchored to shoulder pivot while forearm bends
+      lForearm.remove(lUpperSleeveF, lUpperSleeveB);
+      lArmGroup.add(lUpperSleeveF, lUpperSleeveB, lForearm);
+
+      if (dir === 1) {
+        // Character #6 Signature Handheld Explorer Flashlight (Left Hand, pointing forward)
+        lunaFlashlightProp = new THREE.Group();
+        lunaFlashlightProp.position.set(0.02, -0.37, 0.14);
+        lunaFlashlightProp.rotation.set(Math.PI * 0.45, 0, 0);
+        const fHandle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.28, 0.11), lCharcoalShirt);
+        fHandle.castShadow = true;
+        const fHead = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11, 0.16), lTorchYellow);
+        fHead.position.y = 0.17;
+        const fLens = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.035, 0.12), lTorchLens);
+        fLens.position.y = 0.23;
+        lunaFlashlightProp.add(fHandle, fHead, fLens);
+        lForearm.add(lunaFlashlightProp);
+
+        // Realistic Hardwood Recurve Bow (Left Hand, shown during combat & bow showcase)
+        lunaShowcaseBow = new THREE.Group();
+        lunaShowcaseBow.position.set(0.02, -0.36, 0.12);
+        lunaShowcaseBow.rotation.set(0.18, 0, 0);
+        const bRiser = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.36, 0.095), lWalnutWood);
+        bRiser.castShadow = true;
+        const bGripWrap = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.18, 0.105), lHornTip);
+        const bLimbTop = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.07), lAshWood);
+        bLimbTop.position.set(0, 0.34, -0.09);
+        bLimbTop.rotation.x = 0.44;
+        const bLimbBot = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.07), lAshWood);
+        bLimbBot.position.set(0, -0.34, -0.09);
+        bLimbBot.rotation.x = -0.44;
+        const bRecurveTop = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.18, 0.055), lHornTip);
+        bRecurveTop.position.set(0, 0.56, -0.22);
+        bRecurveTop.rotation.x = 0.85;
+        const bRecurveBot = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.18, 0.055), lHornTip);
+        bRecurveBot.position.set(0, -0.56, -0.22);
+        bRecurveBot.rotation.x = -0.85;
+        const bString = new THREE.Mesh(new THREE.BoxGeometry(0.022, 1.18, 0.022), lBowString);
+        bString.position.set(0, 0, -0.26);
+        lunaShowcaseBow.add(bRiser, bGripWrap, bLimbTop, bLimbBot, bRecurveTop, bRecurveBot, bString);
+        lunaShowcaseBow.visible = false;
+        lForearm.add(lunaShowcaseBow);
+      }
+
+      if (dir === -1) {
+        // Realistic Wooden & Steel-Tipped Feathered Arrow (Right Hand, shown during combat & bow showcase)
+        lunaShowcaseArrow = new THREE.Group();
+        lunaShowcaseArrow.position.set(0, -0.36, 0.12);
+        lunaShowcaseArrow.rotation.set(Math.PI * 0.48, 0, 0);
+        const aShaft = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.92, 0.042), lAshWood);
+        aShaft.position.y = 0.16;
+        aShaft.castShadow = true;
+        const aHeadBase = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.12, 0.032), lArrowSteel);
+        aHeadBase.position.y = 0.64;
+        const aHeadPoint = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.08, 0.026), lArrowSteel);
+        aHeadPoint.position.y = 0.72;
+        const aFletchA = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, 0.018), lPinkHair);
+        aFletchA.position.y = -0.24;
+        const aFletchB = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.16, 0.11), lPinkHair);
+        aFletchB.position.y = -0.24;
+        lunaShowcaseArrow.add(aShaft, aHeadBase, aHeadPoint, aFletchA, aFletchB);
+        lunaShowcaseArrow.visible = false;
+        lForearm.add(lunaShowcaseArrow);
+      }
+
+      regVariant('luna_violet', arm, lArmGroup);
+    }
   }
 
   // --- 6. NUSA (Pengembara Bahari): Aquatic Ear-Fins + Blue-Gold Scale Armor + Trisula ---
@@ -2097,6 +2392,10 @@ export function createHeroAvatar(
     karsaShowcaseAxe,
     rakaSmileGroup,
     rakaShowcaseSpear,
+    lunaSmileGroup,
+    lunaFlashlightProp,
+    lunaShowcaseBow,
+    lunaShowcaseArrow,
     leftSleeveMesh,
     rightSleeveMesh,
     appearanceMats: {
@@ -2130,7 +2429,8 @@ export function applyHeroAppearance(
     const isAria = presetId === 'aria_sky';
     const isKarsa = presetId === 'karsa_crimson';
     const isRaka = presetId === 'raka_gold';
-    const isCustomRig = isHoot || isAria || isKarsa || isRaka;
+    const isLuna = presetId === 'luna_violet';
+    const isCustomRig = isHoot || isAria || isKarsa || isRaka || isLuna;
     if (rig.standardBaseParts) {
       for (const obj of rig.standardBaseParts) {
         obj.visible = !isCustomRig;
@@ -2147,19 +2447,27 @@ export function applyHeroAppearance(
         hl.visible = isCustomRig;
       }
     }
-    const eyeZ = isHoot || isKarsa ? 0.442 : isRaka ? 0.436 : isAria ? 0.432 : 0.42;
+    const eyeZ = isHoot || isKarsa ? 0.442 : isRaka ? 0.436 : isAria || isLuna ? 0.432 : 0.42;
     rig.rightEye.position.set(isCustomRig ? -0.185 : -0.2, isCustomRig ? 0.42 : 0.41, eyeZ);
     rig.rightEye.scale.set(isCustomRig ? 0.82 : 1, rig.rightEye.scale.y, isCustomRig ? 0.9 : 1);
     rig.leftEye.position.set(isCustomRig ? 0.185 : 0.2, isCustomRig ? 0.42 : 0.41, eyeZ);
     rig.leftEye.scale.set(isCustomRig ? 0.82 : 1, rig.leftEye.scale.y, isCustomRig ? 0.9 : 1);
     if (rig.rightBrow && rig.leftBrow) {
-      const browY = isHoot ? 0.575 : isKarsa || isRaka ? 0.568 : isAria ? 0.562 : 0.515;
-      const browZ = isHoot || isKarsa ? 0.444 : isRaka ? 0.438 : isAria ? 0.434 : 0.428;
+      const browY = isHoot ? 0.575 : isKarsa || isRaka ? 0.568 : isAria || isLuna ? 0.562 : 0.515;
+      const browZ = isHoot || isKarsa ? 0.444 : isRaka ? 0.438 : isAria || isLuna ? 0.434 : 0.428;
       rig.rightBrow.position.set(isCustomRig ? -0.185 : -0.2, browY, browZ);
-      rig.rightBrow.scale.set(isCustomRig ? 0.88 : 1, isAria ? 0.72 : isHoot || isKarsa ? 1.08 : 0.95, 1);
+      rig.rightBrow.scale.set(
+        isCustomRig ? 0.88 : 1,
+        isAria || isLuna ? 0.72 : isHoot || isKarsa ? 1.08 : 0.95,
+        1,
+      );
       rig.rightBrow.rotation.z = isKarsa ? -0.16 : 0;
       rig.leftBrow.position.set(isCustomRig ? 0.185 : 0.2, browY, browZ);
-      rig.leftBrow.scale.set(isCustomRig ? 0.88 : 1, isAria ? 0.72 : isHoot || isKarsa ? 1.08 : 0.95, 1);
+      rig.leftBrow.scale.set(
+        isCustomRig ? 0.88 : 1,
+        isAria || isLuna ? 0.72 : isHoot || isKarsa ? 1.08 : 0.95,
+        1,
+      );
       rig.leftBrow.rotation.z = isKarsa ? 0.16 : 0;
       rig.leftBrow.visible = isCustomRig;
       rig.rightBrow.visible = isCustomRig;
@@ -2179,6 +2487,9 @@ export function applyHeroAppearance(
     if (rig.rakaSmileGroup) {
       rig.rakaSmileGroup.visible = isRaka;
     }
+    if (rig.lunaSmileGroup) {
+      rig.lunaSmileGroup.visible = isLuna;
+    }
     if (rig.hootShowcaseSword) {
       rig.hootShowcaseSword.visible = isHoot && !rig.weaponGroup.visible && !rig.scubaTorch.visible;
     }
@@ -2190,6 +2501,15 @@ export function applyHeroAppearance(
     }
     if (rig.rakaShowcaseSpear) {
       rig.rakaShowcaseSpear.visible = false;
+    }
+    if (rig.lunaShowcaseBow) {
+      rig.lunaShowcaseBow.visible = false;
+    }
+    if (rig.lunaShowcaseArrow) {
+      rig.lunaShowcaseArrow.visible = false;
+    }
+    if (rig.lunaFlashlightProp) {
+      rig.lunaFlashlightProp.visible = isLuna && !rig.weaponGroup.visible && !rig.scubaTorch.visible;
     }
     const sleeveMat = mats.tunic;
     if (rig.leftSleeveMesh) rig.leftSleeveMesh.material = sleeveMat;
@@ -2208,8 +2528,9 @@ export function setHeroFacialExpression(
   const isAria = rig.activePresetId === 'aria_sky';
   const isKarsa = rig.activePresetId === 'karsa_crimson';
   const isRaka = rig.activePresetId === 'raka_gold';
-  const isCustomFace = isHoot || isAria || isKarsa || isRaka;
-  const browRestY = isHoot ? 0.575 : isKarsa || isRaka ? 0.568 : isAria ? 0.562 : 0.515;
+  const isLuna = rig.activePresetId === 'luna_violet';
+  const isCustomFace = isHoot || isAria || isKarsa || isRaka || isLuna;
+  const browRestY = isHoot ? 0.575 : isKarsa || isRaka ? 0.568 : isAria || isLuna ? 0.562 : 0.515;
   const browRestTilt = isKarsa ? 0.16 : 0;
 
   if (mode === 'neutral' && !isSpeaking) {
@@ -2228,6 +2549,7 @@ export function setHeroFacialExpression(
     if (rig.ariaSmileGroup) rig.ariaSmileGroup.visible = isAria;
     if (rig.karsaSmileGroup) rig.karsaSmileGroup.visible = isKarsa;
     if (rig.rakaSmileGroup) rig.rakaSmileGroup.visible = isRaka;
+    if (rig.lunaSmileGroup) rig.lunaSmileGroup.visible = isLuna;
     return;
   }
 
@@ -2268,6 +2590,9 @@ export function setHeroFacialExpression(
   if (rig.rakaSmileGroup) {
     rig.rakaSmileGroup.visible = isRaka && !isSpeaking && mode === 'neutral';
   }
+  if (rig.lunaSmileGroup) {
+    rig.lunaSmileGroup.visible = isLuna && !isSpeaking && mode === 'neutral';
+  }
 
   if (mouthMesh) {
     mouthMesh.visible = !isCustomFace || isSpeaking || mode !== 'neutral';
@@ -2301,6 +2626,16 @@ export function setHeroWeaponVisual(
   }
   if (rig.rakaShowcaseSpear && owned) {
     rig.rakaShowcaseSpear.visible = false;
+  }
+  if (rig.lunaShowcaseBow && owned) {
+    rig.lunaShowcaseBow.visible = false;
+  }
+  if (rig.lunaShowcaseArrow && owned) {
+    rig.lunaShowcaseArrow.visible = false;
+  }
+  if (rig.lunaFlashlightProp) {
+    rig.lunaFlashlightProp.visible =
+      rig.activePresetId === 'luna_violet' && !owned && !rig.scubaTorch.visible;
   }
   if (typeof weaponOrColorHex === 'string') {
     WEAPON_ORDER.forEach((id) => {
@@ -2690,6 +3025,24 @@ export function applyHeroWeaponPose(
       targetLeftLegZ = 0.09;
       targetRightLegZ = -0.09;
     }
+  } else if (rig.activePresetId === 'luna_violet' && (aimAlpha > 0.05 || recoil > 0.02)) {
+    // Luna Hardwood Recurve Bow Draw & Loose (BattleArenaCanvas / unarmed combat pose)
+    const draw = THREE.MathUtils.clamp(recoil, 0, 1);
+    targetUpperY = THREE.MathUtils.lerp(0.42, 0.56, draw) * aimAlpha;
+    targetUpperX = 0.06 * aimAlpha;
+    targetHeadY = -targetUpperY * 0.82;
+    targetLeftArmX = -1.48 * aimAlpha;
+    targetLeftArmY = -0.24 * aimAlpha;
+    targetLeftArmZ = 0.14 * aimAlpha;
+    targetRightArmX = THREE.MathUtils.lerp(-1.42, -1.08, draw) * aimAlpha;
+    targetRightArmY = THREE.MathUtils.lerp(-0.42, -0.62, draw) * aimAlpha;
+    targetRightArmZ = THREE.MathUtils.lerp(0.28, 0.54, draw) * aimAlpha;
+    if (!moving) {
+      targetLeftLegX = -0.28;
+      targetRightLegX = 0.28;
+      targetLeftLegZ = 0.09;
+      targetRightLegZ = -0.09;
+    }
   }
 
   let targetUpperZ = 0;
@@ -2892,6 +3245,44 @@ export function applyHeroWeaponPose(
         targetLeftArmX = THREE.MathUtils.lerp(targetLeftArmX, -0.35, e);
         targetLeftArmZ = 0.16 * e;
         targetRightArmX = THREE.MathUtils.lerp(targetRightArmX, -0.18, e);
+        targetRightArmZ = -0.14 * e;
+      }
+      targetLeftLegZ = 0.08;
+      targetRightLegZ = -0.08;
+    } else if (idle.action === 'bow_kata' && rig.activePresetId === 'luna_violet' && !hasWeapon) {
+      // Luna's signature Hardwood Recurve Bow draw & flashlight scout idle!
+      const t = idle.t;
+      if (t < 0.38) {
+        const p = t / 0.38;
+        const draw = Math.sin(p * Math.PI * 0.5);
+        targetUpperY = 0.48 * draw * e;
+        targetHeadY = -0.42 * draw * e;
+        targetLeftArmX = -1.46 * draw * e;
+        targetLeftArmY = -0.24 * draw * e;
+        targetLeftArmZ = 0.16 * e;
+        targetRightArmX = -1.42 * draw * e;
+        targetRightArmY = -0.42 * draw * e;
+        targetRightArmZ = 0.32 * draw * e;
+        targetLeftLegX = -0.26 * draw * e;
+        targetRightLegX = 0.26 * draw * e;
+      } else if (t < 0.68) {
+        const p = (t - 0.38) / 0.3;
+        targetUpperY = THREE.MathUtils.lerp(0.48, 0.24, p) * e;
+        targetHeadY = -0.24 * e;
+        targetLeftArmX = -1.46 * e;
+        targetLeftArmY = -0.2 * e;
+        targetLeftArmZ = 0.16 * e;
+        targetRightArmX = THREE.MathUtils.lerp(-1.42, -1.04, p) * e;
+        targetRightArmY = -0.58 * e;
+        targetRightArmZ = 0.46 * e;
+        targetLeftLegX = -0.22 * e;
+        targetRightLegX = 0.22 * e;
+      } else {
+        targetUpperY = -0.1 * e;
+        targetHeadY = 0.1 * e;
+        targetLeftArmX = THREE.MathUtils.lerp(targetLeftArmX, -0.32, e);
+        targetLeftArmZ = 0.14 * e;
+        targetRightArmX = THREE.MathUtils.lerp(targetRightArmX, -0.14, e);
         targetRightArmZ = -0.14 * e;
       }
       targetLeftLegZ = 0.08;
@@ -3305,6 +3696,27 @@ export function applyHeroWeaponPose(
       !showTorch &&
       !isSwimming &&
       !carPose?.seated;
+  }
+  {
+    const lunaArchery =
+      aimAlpha > 0.18 ||
+      recoil > 0.02 ||
+      (idleBlend > 0.12 && idle.action === 'bow_kata' && idle.t < 0.68);
+    const lunaArmedClean =
+      rig.activePresetId === 'luna_violet' &&
+      !rig.weaponGroup.visible &&
+      !showTorch &&
+      !isSwimming &&
+      !carPose?.seated;
+    if (rig.lunaShowcaseBow) {
+      rig.lunaShowcaseBow.visible = lunaArmedClean && lunaArchery;
+    }
+    if (rig.lunaShowcaseArrow) {
+      rig.lunaShowcaseArrow.visible = lunaArmedClean && lunaArchery;
+    }
+    if (rig.lunaFlashlightProp) {
+      rig.lunaFlashlightProp.visible = lunaArmedClean && !lunaArchery;
+    }
   }
   for (const fin of rig.flippers) {
     fin.visible = showFins;
