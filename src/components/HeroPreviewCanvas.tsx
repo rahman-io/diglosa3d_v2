@@ -29,7 +29,7 @@ interface PedestalTheme {
 const PEDESTAL_THEMES: Record<CharacterPresetId, PedestalTheme> = {
   hoot_emerald: { baseHex: 0x6b7c15, capHex: 0x8ea31f, accentHex: 0x54bfff },
   aria_sky: { baseHex: 0x6b7c15, capHex: 0x8ea31f, accentHex: 0x34d399 },
-  karsa_crimson: { baseHex: 0x7c2d12, capHex: 0xd97706, accentHex: 0xf59e0b },
+  karsa_crimson: { baseHex: 0x6b7c15, capHex: 0x8ea31f, accentHex: 0xf59e0b },
   raka_gold: { baseHex: 0x1e293b, capHex: 0x334155, accentHex: 0x22d3ee },
   luna_violet: { baseHex: 0x451a03, capHex: 0x22c55e, accentHex: 0xec4899 },
   nusa_teal: { baseHex: 0x78350f, capHex: 0xfde68a, accentHex: 0x0ea5e9 },
@@ -564,29 +564,233 @@ function applyCharacterShowcasePose(
       exprMode = 'tense';
     }
   } else if (charId === 'karsa_crimson') {
-    // Karsa: Heavy fearless brawler — power stomp, hoists Pickaxe & flexes bare right fist
-    const drop = sTime < 0.3 ? (0.3 - sTime) * 0.35 : 0;
-    squashOffset =
-      sTime > 0.28 && sTime < 0.55
-        ? -Math.sin(((sTime - 0.28) / 0.27) * Math.PI) * 0.1
-        : 0;
-    targetBodyY = drop + Math.sin(totalTime * 2.2) * 0.015;
-    targetBodyRotY = 0.2 + intro * 0.12;
-    targetUpperX = -0.06 + act * 0.06;
-    targetUpperY = Math.sin(totalTime * 0.9) * 0.07 + act * 0.22;
-    targetHeadX = -0.06 + act * 0.08;
-    targetHeadY = -0.22 - act * 0.14;
-    targetLeftArmX = -0.92 - act * 0.72 + Math.sin(totalTime * 2.2) * 0.04;
-    targetLeftArmY = -0.18;
-    targetLeftArmZ = 0.26 + act * 0.18;
-    targetRightArmX = -0.42 - act * 1.15;
-    targetRightArmY = 0.35 * act;
-    targetRightArmZ = -0.22 - act * 0.24;
-    targetLeftLegX = -0.18;
-    targetRightLegX = 0.16;
-    targetLeftLegZ = 0.15;
-    targetRightLegZ = -0.15;
-    exprMode = act > 0.25 ? 'fierce' : 'tense';
+    // Karsa Vanguard Brawler & Pickaxe Smash Showcase Reel (6.8s):
+    // Meteor Stomp Drop -> Gauntlet Clash Taunt -> Overhead Pickaxe Cleave -> Shield-Breaker Sweep -> Shoulder Ram & High Knee -> 360° Tornado Slam -> Signature Reference Pose
+    const COMBO_DUR = 6.8;
+    const t = sTime % COMBO_DUR;
+    if (rig.karsaShowcasePickaxe) {
+      rig.karsaShowcasePickaxe.visible = t >= 1.22 && t < 4.55;
+    }
+
+    if (t < 0.65) {
+      // Phase 1: Heavy Meteor Stomp Landing
+      if (t < 0.27) {
+        const p = smooth01(t / 0.27);
+        targetBodyY = THREE.MathUtils.lerp(0.54, -0.09, p);
+        targetUpperX = THREE.MathUtils.lerp(-0.1, 0.28, p);
+        targetLeftArmX = THREE.MathUtils.lerp(-1.38, -0.82, p);
+        targetLeftArmZ = THREE.MathUtils.lerp(0.68, 0.46, p);
+        targetRightArmX = THREE.MathUtils.lerp(-1.38, -0.82, p);
+        targetRightArmZ = THREE.MathUtils.lerp(-0.68, -0.46, p);
+        targetLeftLegX = THREE.MathUtils.lerp(-0.42, -0.24, p);
+        targetRightLegX = THREE.MathUtils.lerp(0.34, 0.22, p);
+      } else {
+        const p = smooth01((t - 0.27) / 0.38);
+        squashOffset = -Math.sin(p * Math.PI) * 0.17;
+        targetBodyY = THREE.MathUtils.lerp(-0.14, 0, p);
+        targetUpperX = THREE.MathUtils.lerp(0.3, 0.08, p);
+        targetLeftArmX = THREE.MathUtils.lerp(-0.82, -0.96, p);
+        targetLeftArmZ = THREE.MathUtils.lerp(0.46, 0.24, p);
+        targetRightArmX = THREE.MathUtils.lerp(-0.82, -0.96, p);
+        targetRightArmZ = THREE.MathUtils.lerp(-0.46, -0.24, p);
+        targetLeftLegX = THREE.MathUtils.lerp(-0.24, -0.18, p);
+        targetRightLegX = THREE.MathUtils.lerp(0.22, 0.18, p);
+        if (t < 0.52) {
+          const rp = (t - 0.27) / 0.25;
+          vfxOut.slamRingOpacity = (1 - rp) * 0.62;
+          vfxOut.slamRingScale = 0.45 + rp * 0.92;
+        }
+      }
+      targetLeftLegZ = 0.14;
+      targetRightLegZ = -0.14;
+      exprMode = 'tense';
+    } else if (t < 1.22) {
+      // Phase 2: Armored Gauntlet Clash & Brawler Taunt
+      const p = smooth01((t - 0.65) / 0.57);
+      const clash = Math.sin(p * Math.PI * 3) * 0.18;
+      targetBodyRotY = -0.18 * p;
+      targetBodyY = Math.abs(Math.sin(t * 11)) * 0.024;
+      targetUpperX = 0.08;
+      targetUpperY = 0.14;
+      targetHeadY = 0.1;
+      targetLeftArmX = -1.18;
+      targetLeftArmY = 0.28 + clash * 0.4;
+      targetLeftArmZ = -0.18 + Math.abs(clash) * 0.25;
+      targetRightArmX = -1.18;
+      targetRightArmY = -0.28 - clash * 0.4;
+      targetRightArmZ = 0.18 - Math.abs(clash) * 0.25;
+      targetLeftLegX = -0.2;
+      targetRightLegX = 0.2;
+      targetLeftLegZ = 0.13;
+      targetRightLegZ = -0.13;
+      exprMode = 'fierce';
+    } else if (t < 1.95) {
+      // Phase 3: Summon Mining Pickaxe & Heavy Overhead Cleave
+      if (t < 1.44) {
+        const p = smooth01((t - 1.22) / 0.22);
+        targetBodyRotY = THREE.MathUtils.lerp(-0.18, -0.32, p);
+        targetUpperY = THREE.MathUtils.lerp(0.14, -0.58, p);
+        targetUpperX = THREE.MathUtils.lerp(0.08, -0.16, p);
+        targetHeadY = 0.3 * p;
+        targetRightArmX = THREE.MathUtils.lerp(-1.18, -2.42, p);
+        targetRightArmZ = THREE.MathUtils.lerp(0.18, -0.44, p);
+        targetLeftArmX = THREE.MathUtils.lerp(-1.18, -0.78, p);
+        targetLeftArmZ = 0.36;
+        targetLeftLegX = -0.14;
+        targetRightLegX = 0.2;
+      } else {
+        const p = smooth01((t - 1.44) / 0.51);
+        const snap = Math.min(1, p * 2.25);
+        targetBodyRotY = THREE.MathUtils.lerp(-0.32, 0.26, snap);
+        targetBodyY = -0.07 * Math.sin(snap * Math.PI);
+        targetUpperY = THREE.MathUtils.lerp(-0.58, 0.64, snap);
+        targetUpperX = THREE.MathUtils.lerp(-0.16, 0.28, snap);
+        targetHeadY = -0.26 * snap;
+        targetRightArmX = THREE.MathUtils.lerp(-2.42, -0.16, snap);
+        targetRightArmY = 0.32 * snap;
+        targetRightArmZ = THREE.MathUtils.lerp(-0.44, 0.54, snap);
+        targetLeftArmX = THREE.MathUtils.lerp(-0.78, 0.38, snap);
+        targetLeftArmZ = 0.44;
+        targetLeftLegX = -0.42 * snap;
+        targetRightLegX = 0.42 * snap;
+        if (t >= 1.46 && t < 1.78) {
+          const sp = (t - 1.46) / 0.32;
+          vfxOut.slash1Opacity = Math.sin(sp * Math.PI) * 0.94;
+          vfxOut.slash1RotZ = THREE.MathUtils.lerp(-0.58, 0.86, sp);
+          vfxOut.slash1Scale = 0.9 + sp * 0.3;
+        }
+      }
+      targetLeftLegZ = 0.13;
+      targetRightLegZ = -0.13;
+      exprMode = 'fierce';
+    } else if (t < 2.65) {
+      // Phase 4: Cross-Body Shield-Breaker Pickaxe Sweep
+      const p = smooth01((t - 1.95) / 0.7);
+      const snap = Math.min(1, p * 2.15);
+      targetBodyRotY = THREE.MathUtils.lerp(0.26, -0.34, snap);
+      targetBodyY = Math.sin(snap * Math.PI) * 0.08;
+      targetUpperY = THREE.MathUtils.lerp(0.64, -0.7, snap);
+      targetUpperX = THREE.MathUtils.lerp(0.28, -0.06, snap);
+      targetHeadY = 0.32 * snap;
+      targetRightArmX = THREE.MathUtils.lerp(-0.16, -1.56, snap);
+      targetRightArmY = THREE.MathUtils.lerp(0.32, -0.46, snap);
+      targetRightArmZ = THREE.MathUtils.lerp(0.54, -0.74, snap);
+      targetLeftArmX = THREE.MathUtils.lerp(0.38, 0.48, snap);
+      targetLeftArmZ = 0.52;
+      targetLeftLegX = THREE.MathUtils.lerp(-0.42, 0.34, snap);
+      targetRightLegX = THREE.MathUtils.lerp(0.42, -0.38, snap);
+      targetLeftLegZ = 0.13;
+      targetRightLegZ = -0.13;
+      if (t >= 2.02 && t < 2.36) {
+        const sp = (t - 2.02) / 0.34;
+        vfxOut.slash2Opacity = Math.sin(sp * Math.PI) * 0.92;
+        vfxOut.slash2RotZ = THREE.MathUtils.lerp(0.76, -0.82, sp);
+        vfxOut.slash2Scale = 0.92 + sp * 0.28;
+      }
+      exprMode = 'fierce';
+    } else if (t < 3.45) {
+      // Phase 5: Armored Shoulder Ram & Rising Knee Guard Strike
+      const p = smooth01((t - 2.65) / 0.8);
+      const strikeEnv = Math.sin(p * Math.PI);
+      targetBodyRotY = THREE.MathUtils.lerp(-0.34, 0.56, strikeEnv);
+      targetBodyRotZ = 0.12 * strikeEnv;
+      targetBodyY = 0.1 * strikeEnv;
+      targetUpperX = 0.2 * strikeEnv;
+      targetUpperY = -0.28 * strikeEnv;
+      targetHeadY = -0.28 * strikeEnv;
+      targetRightLegX = THREE.MathUtils.lerp(0.2, -1.24, strikeEnv);
+      targetRightLegZ = -0.22 * strikeEnv - 0.1;
+      targetLeftLegX = 0.2 * strikeEnv;
+      targetLeftLegZ = 0.12;
+      targetLeftArmX = THREE.MathUtils.lerp(-0.6, -1.42, strikeEnv);
+      targetLeftArmZ = 0.34 * strikeEnv + 0.14;
+      targetRightArmX = THREE.MathUtils.lerp(-1.56, 0.35, strikeEnv);
+      targetRightArmZ = -0.58 * strikeEnv - 0.2;
+      exprMode = 'fierce';
+    } else if (t < 4.55) {
+      // Phase 6: 360° Whirlwind Pickaxe Tornado & Seismic Earthshatter Slam
+      if (t < 4.05) {
+        const p = (t - 3.45) / 0.6;
+        const arc = Math.sin(p * Math.PI);
+        targetBodyY = arc * 0.42;
+        targetBodyRotY = p * Math.PI * 2;
+        targetUpperX = 0.16;
+        targetUpperY = 0.36 * arc;
+        targetRightArmX = -1.46;
+        targetRightArmZ = -0.96;
+        targetLeftArmX = -1.16;
+        targetLeftArmZ = 0.72;
+        targetLeftLegX = -0.32 * arc;
+        targetRightLegX = 0.36 * arc;
+        targetLeftLegZ = 0.14;
+        targetRightLegZ = -0.14;
+        vfxOut.spinHaloOpacity = arc * 0.88;
+        vfxOut.spinHaloRotY = -p * Math.PI * 4;
+      } else {
+        spinWrapNeeded = true;
+        const p = smooth01((t - 4.05) / 0.5);
+        const impact = Math.sin(p * Math.PI);
+        squashOffset = -impact * 0.19;
+        targetBodyY = -0.14 * impact;
+        targetBodyRotY = 0.12;
+        targetUpperX = 0.44 * (1 - p * 0.45);
+        targetUpperY = 0.24 * (1 - p);
+        targetRightArmX = THREE.MathUtils.lerp(-0.38, -0.74, p);
+        targetRightArmZ = THREE.MathUtils.lerp(0.16, -0.22, p);
+        targetLeftArmX = THREE.MathUtils.lerp(0.28, -0.58, p);
+        targetLeftArmZ = 0.46;
+        targetLeftLegX = -0.28 * (1 - p * 0.5);
+        targetRightLegX = 0.28 * (1 - p * 0.5);
+        targetLeftLegZ = 0.15;
+        targetRightLegZ = -0.15;
+        const sp = (t - 4.05) / 0.5;
+        vfxOut.slamRingOpacity = (1 - sp) * 0.94;
+        vfxOut.slamRingScale = 0.4 + sp * 1.55;
+        if (t < 4.14) {
+          vfxOut.emitSlamSparks = true;
+        }
+      }
+      exprMode = 'fierce';
+    } else if (t < 5.85) {
+      // Phase 7: Signature Character #2 Reference Pose (Empty-handed proud stance w/ right arm raised)
+      spinWrapNeeded = true;
+      targetBodyY = Math.sin(totalTime * 2.4) * 0.015;
+      targetBodyRotY = 0.14;
+      targetUpperX = -0.02;
+      targetUpperY = -0.08;
+      targetHeadX = -0.02;
+      targetHeadY = 0.08;
+      targetHeadZ = 0.02;
+      targetRightArmX = -1.16 + Math.sin(totalTime * 2.4) * 0.04;
+      targetRightArmY = 0.12;
+      targetRightArmZ = -0.24;
+      targetLeftArmX = -0.08 + Math.cos(totalTime * 2.4) * 0.04;
+      targetLeftArmZ = 0.14;
+      targetLeftLegX = -0.05;
+      targetRightLegX = 0.05;
+      targetLeftLegZ = 0.1;
+      targetRightLegZ = -0.1;
+      exprMode = 'neutral';
+    } else {
+      // Phase 8: Heavy Vanguard Guard Ready Bounce
+      spinWrapNeeded = true;
+      targetBodyY = Math.abs(Math.sin(totalTime * 4.2)) * 0.024;
+      targetBodyRotY = Math.sin(totalTime * 1.3) * 0.08;
+      targetUpperX = 0.05;
+      targetUpperY = -0.08 + Math.sin(totalTime * 2.0) * 0.06;
+      targetHeadY = 0.08 + Math.sin(totalTime * 1.5) * 0.08;
+      targetLeftArmX = -0.82 + Math.sin(totalTime * 4.2) * 0.06;
+      targetLeftArmY = 0.14;
+      targetLeftArmZ = 0.24;
+      targetRightArmX = -0.96 + Math.cos(totalTime * 4.2) * 0.06;
+      targetRightArmY = -0.14;
+      targetRightArmZ = -0.24;
+      targetLeftLegX = -0.12;
+      targetRightLegX = 0.12;
+      targetLeftLegZ = 0.12;
+      targetRightLegZ = -0.12;
+      exprMode = 'tense';
+    }
   } else if (charId === 'raka_gold') {
     // Raka: Young tech scientist — snappy hop, raises Scanner Tablet & rapidly taps hologram
     const hop =
@@ -673,7 +877,8 @@ function applyCharacterShowcasePose(
   rig.rightEye.scale.y = blinkY;
   setHeroFacialExpression(rig, exprMode, totalTime, false);
 
-  const isActionReelChar = charId === 'hoot_emerald' || charId === 'aria_sky';
+  const isActionReelChar =
+    charId === 'hoot_emerald' || charId === 'aria_sky' || charId === 'karsa_crimson';
   const dampRate = isActionReelChar ? 20 : 12;
   if (spinWrapNeeded && Math.abs(rig.body.rotation.y) > Math.PI) {
     rig.body.rotation.y =
@@ -820,7 +1025,8 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
     glowDisc.rotation.x = -Math.PI / 2;
     glowDisc.position.y = 0.09;
 
-    const initUseGrassDisc = initCharId === 'hoot_emerald' || initCharId === 'aria_sky';
+    const initUseGrassDisc =
+      initCharId === 'hoot_emerald' || initCharId === 'aria_sky' || initCharId === 'karsa_crimson';
     const squarePedestal = new THREE.Group();
     squarePedestal.add(baseBlock, capBlock, accentTrim, glowDisc);
     squarePedestal.visible = !initUseGrassDisc;
@@ -874,8 +1080,10 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
     pivot.add(rig.root);
 
     // Pre-allocated Combat Showcase VFX (Sword Slash Arcs, Tornado Halo, Ground Slam Ring & Sparks)
-    const initAccentColor = initCharId === 'aria_sky' ? 0x34d399 : 0x38bdf8;
-    const initHaloColor = initCharId === 'aria_sky' ? 0x2dd4bf : 0x67e8f9;
+    const initAccentColor =
+      initCharId === 'aria_sky' ? 0x34d399 : initCharId === 'karsa_crimson' ? 0xf59e0b : 0x38bdf8;
+    const initHaloColor =
+      initCharId === 'aria_sky' ? 0x2dd4bf : initCharId === 'karsa_crimson' ? 0xfbbf24 : 0x67e8f9;
     const slash1Mat = new THREE.MeshBasicMaterial({
       color: initAccentColor,
       transparent: true,
@@ -986,6 +1194,8 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
           showcaseTimeRef.current = 1.15;
         } else if (activeCharacterRef.current === 'aria_sky') {
           showcaseTimeRef.current = 1.28;
+        } else if (activeCharacterRef.current === 'karsa_crimson') {
+          showcaseTimeRef.current = 1.22;
         }
       }
     };
@@ -1065,7 +1275,9 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
 
       if (!userInteracting) {
         const turntableAmp =
-          activeCharacterRef.current === 'hoot_emerald' || activeCharacterRef.current === 'aria_sky'
+          activeCharacterRef.current === 'hoot_emerald' ||
+          activeCharacterRef.current === 'aria_sky' ||
+          activeCharacterRef.current === 'karsa_crimson'
             ? 0.14
             : 0.24;
         pivot.rotation.y = Math.sin(totalTime * 0.52) * turntableAmp;
@@ -1233,14 +1445,17 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
     }
     const pGroups = pedestalGroupsRef.current;
     if (pGroups) {
-      const useGrassDisc = characterId === 'hoot_emerald' || characterId === 'aria_sky';
+      const useGrassDisc =
+        characterId === 'hoot_emerald' || characterId === 'aria_sky' || characterId === 'karsa_crimson';
       pGroups.grassDisc.visible = useGrassDisc;
       pGroups.square.visible = !useGrassDisc;
     }
     const vfxMats = vfxMatsRef.current;
     if (vfxMats) {
-      const accentHex = characterId === 'aria_sky' ? 0x34d399 : 0x38bdf8;
-      const haloHex = characterId === 'aria_sky' ? 0x2dd4bf : 0x67e8f9;
+      const accentHex =
+        characterId === 'aria_sky' ? 0x34d399 : characterId === 'karsa_crimson' ? 0xf59e0b : 0x38bdf8;
+      const haloHex =
+        characterId === 'aria_sky' ? 0x2dd4bf : characterId === 'karsa_crimson' ? 0xfbbf24 : 0x67e8f9;
       vfxMats.slash1.color.setHex(accentHex);
       vfxMats.spinHalo.color.setHex(haloHex);
       vfxMats.sparkAccent.color.setHex(accentHex);
