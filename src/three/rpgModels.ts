@@ -65,9 +65,11 @@ export interface HeroAvatarRig {
   hootSmileGroup?: THREE.Group;
   hootShowcaseSword?: THREE.Group;
   ariaSmileGroup?: THREE.Group;
-  ariaShowcaseTome?: THREE.Group;
+  ariaShowcaseSword?: THREE.Group;
   karsaSmileGroup?: THREE.Group;
-  karsaShowcasePickaxe?: THREE.Group;
+  karsaShowcaseAxe?: THREE.Group;
+  rakaSmileGroup?: THREE.Group;
+  rakaShowcaseSpear?: THREE.Group;
   leftSleeveMesh?: THREE.Mesh;
   rightSleeveMesh?: THREE.Mesh;
   appearanceMats?: {
@@ -116,8 +118,9 @@ type IdleActionKind =
   | 'leg_bounce'
   | 'chin_daydream'
   | 'sword_kata'
-  | 'rune_cast'
-  | 'brawler_smash';
+  | 'aria_sword_kata'
+  | 'brawler_smash'
+  | 'spear_kata';
 
 interface IdleBehaviorSample {
   action: IdleActionKind;
@@ -155,14 +158,16 @@ function computeIdleBehavior(elapsed: number, phase = 0): IdleBehaviorSample {
 
   const actions: IdleActionKind[] = [
     'sword_kata',
-    'rune_cast',
+    'aria_sword_kata',
     'brawler_smash',
+    'spear_kata',
     'scan',
     'scratch',
     'posture_shift',
     'sword_kata',
-    'rune_cast',
+    'aria_sword_kata',
     'brawler_smash',
+    'spear_kata',
     'yawn_stretch',
     'leg_bounce',
     'chin_daydream',
@@ -437,7 +442,10 @@ export function createHeroAvatar(
   const gold = palette.getMat(0xfbbf24, 'metal');
 
   const isCustomInit =
-    presetId === 'hoot_emerald' || presetId === 'aria_sky' || presetId === 'karsa_crimson';
+    presetId === 'hoot_emerald' ||
+    presetId === 'aria_sky' ||
+    presetId === 'karsa_crimson' ||
+    presetId === 'raka_gold';
   const standardBaseParts: THREE.Object3D[] = [];
   const regStandard = (parent: THREE.Object3D, obj: THREE.Object3D) => {
     parent.add(obj);
@@ -494,8 +502,9 @@ export function createHeroAvatar(
   const isHootInit = presetId === 'hoot_emerald';
   const isAriaInit = presetId === 'aria_sky';
   const isKarsaInit = presetId === 'karsa_crimson';
-  const isCustomFaceInit = isHootInit || isAriaInit || isKarsaInit;
-  const eyeZInit = isHootInit ? 0.442 : isAriaInit ? 0.432 : isKarsaInit ? 0.442 : 0.42;
+  const isRakaInit = presetId === 'raka_gold';
+  const isCustomFaceInit = isHootInit || isAriaInit || isKarsaInit || isRakaInit;
+  const eyeZInit = isHootInit || isKarsaInit ? 0.442 : isRakaInit ? 0.436 : isAriaInit ? 0.432 : 0.42;
   const eyeMat = palette.getMat(0x141216, 'gloss');
   const rightEye = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.205, 0.056), eyeMat);
   rightEye.position.set(isCustomFaceInit ? -0.185 : -0.2, isCustomFaceInit ? 0.42 : 0.41, eyeZInit);
@@ -515,8 +524,8 @@ export function createHeroAvatar(
   }
 
   const browMat = palette.getMat(0x3b1e0d, 'matte');
-  const browZInit = isHootInit || isKarsaInit ? 0.444 : isAriaInit ? 0.434 : 0.428;
-  const browYInit = isHootInit ? 0.575 : isKarsaInit ? 0.568 : isAriaInit ? 0.562 : 0.515;
+  const browZInit = isHootInit || isKarsaInit ? 0.444 : isRakaInit ? 0.438 : isAriaInit ? 0.434 : 0.428;
+  const browYInit = isHootInit ? 0.575 : isKarsaInit ? 0.568 : isRakaInit ? 0.568 : isAriaInit ? 0.562 : 0.515;
   const rightBrow = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.052, 0.05), browMat);
   rightBrow.position.set(isCustomFaceInit ? -0.185 : -0.2, browYInit, browZInit);
   rightBrow.scale.set(isCustomFaceInit ? 0.88 : 1, isAriaInit ? 0.72 : isHootInit || isKarsaInit ? 1.08 : 1, 1);
@@ -897,9 +906,9 @@ export function createHeroAvatar(
     }
   }
 
-  // --- 2. ARIA (Blocky Female Adventurer & Penerjemah Agung): Layered Forest-Teal Hijab + Green Tunic + Crossbody Strap & Pouch + Cuffed Boots ---
+  // --- 2. ARIA (Blocky Female Adventurer & Penerjemah Agung): Layered Forest-Teal Hijab + Green Tunic + Crossbody Strap & Pouch + Cuffed Boots + Realistic Steel Ranger Shortsword ---
   let ariaSmileGroup!: THREE.Group;
-  let ariaShowcaseTome!: THREE.Group;
+  let ariaShowcaseSword!: THREE.Group;
   {
     const aHijabMain = hatMat; // 0x245949 deep forest pine-teal
     const aHijabInner = palette.createSurfaceMat({ color: 0x1b4538, roughness: 0.86, metalness: 0.03 });
@@ -915,7 +924,9 @@ export function createHeroAvatar(
     const aNoseSkin = palette.createSurfaceMat({ color: 0xe6af87, roughness: 0.82, metalness: 0.04 });
     const aBlushMat = palette.createSurfaceMat({ color: 0xf1a188, roughness: 0.85, metalness: 0.02 });
     const aLipMat = palette.getMat(0x7c3e2b, 'matte');
-    const aRuneGold = palette.getMat(0xfbbf24, 'metal');
+    const aBladeMat = palette.createSurfaceMat({ color: 0xd5dde8, roughness: 0.25, metalness: 0.8 });
+    const aBladeSpineMat = palette.createSurfaceMat({ color: 0x9aa4b2, roughness: 0.34, metalness: 0.68 });
+    const aBrassGuardMat = palette.createSurfaceMat({ color: 0xc9963b, roughness: 0.35, metalness: 0.65 });
 
     // 2A. Head, Feminine Face Features & Multi-Tier Stepped Voxel Hijab
     const aHead = new THREE.Group();
@@ -1156,33 +1167,40 @@ export function createHeroAvatar(
       aForearm.add(aLowerSleeve, aSleeveCuff, aHand, aThumb);
       aArmGroup.add(aUpperSleeve, aForearm);
 
-      if (dir === 1) {
-        ariaShowcaseTome = new THREE.Group();
-        ariaShowcaseTome.position.set(0.04, -0.38, 0.14);
-        ariaShowcaseTome.rotation.set(Math.PI * 0.36, 0.18, 0);
+      if (dir === -1) {
+        // Realistic Sleek Steel Ranger Shortsword / Sabre
+        ariaShowcaseSword = new THREE.Group();
+        ariaShowcaseSword.position.set(0, -0.38, 0.08);
+        ariaShowcaseSword.rotation.set(Math.PI * 0.38, 0, -0.06);
 
-        const tCover = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.07, 0.44), aLeather);
-        const tSpine = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, 0.45), aRuneGold);
-        tSpine.position.set(-0.16, 0, 0);
-        const tPages = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.075, 0.38), owlCream);
-        tPages.position.set(0.01, 0.025, 0);
-        const tRunePlate = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.035, 0.22), featherMat);
-        tRunePlate.position.set(0.01, 0.068, 0);
-        const tRuneCore = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.03, 0.11), aquaGlow);
-        tRuneCore.position.set(0.01, 0.082, 0);
+        const sPommel = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.1), aBrassGuardMat);
+        sPommel.position.y = -0.23;
+        const sGrip = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.3, 0.075), aLeather);
+        sGrip.position.y = -0.05;
+        const sGuard = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.065, 0.11), aBrassGuardMat);
+        sGuard.position.y = 0.12;
+        const sBladeMain = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.84, 0.048), aBladeMat);
+        sBladeMain.position.y = 0.57;
+        sBladeMain.castShadow = true;
+        const sBladeSpine = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.8, 0.06), aBladeSpineMat);
+        sBladeSpine.position.y = 0.56;
+        const sBladeTip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 0.04), aBladeMat);
+        sBladeTip.position.y = 1.05;
+        const sBladePoint = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.1, 0.03), aBladeMat);
+        sBladePoint.position.y = 1.16;
 
-        ariaShowcaseTome.add(tCover, tSpine, tPages, tRunePlate, tRuneCore);
-        ariaShowcaseTome.visible = false;
-        aForearm.add(ariaShowcaseTome);
+        ariaShowcaseSword.add(sPommel, sGrip, sGuard, sBladeMain, sBladeSpine, sBladeTip, sBladePoint);
+        ariaShowcaseSword.visible = false;
+        aForearm.add(ariaShowcaseSword);
       }
 
       regVariant('aria_sky', arm, aArmGroup);
     }
   }
 
-  // --- 3. KARSA (Blocky Vanguard Brawler): Spiky Brown Hair + Ice-Blue Steel Chestplate & Pauldrons + Yellow Sleeves + Steel Knee Guards + Pickaxe ---
+  // --- 3. KARSA (Blocky Vanguard Brawler): Spiky Brown Hair + Ice-Blue Steel Chestplate & Pauldrons + Yellow Sleeves + Steel Knee Guards + Realistic Steel Battle Axe ---
   let karsaSmileGroup!: THREE.Group;
-  let karsaShowcasePickaxe!: THREE.Group;
+  let karsaShowcaseAxe!: THREE.Group;
   {
     const kArmorBlueMat = tunic; // 0x8db6de steel ice-blue armor
     const kArmorTrimMat = palette.createSurfaceMat({ color: 0x628cb8, roughness: 0.36, metalness: 0.48 });
@@ -1454,75 +1472,336 @@ export function createHeroAvatar(
       kArmGroup.add(kPauldron, kPauldronTop, kPauldronRim, kUpperSleeve, kForearm);
 
       if (dir === -1) {
-        karsaShowcasePickaxe = new THREE.Group();
-        karsaShowcasePickaxe.position.set(0, -0.38, 0.1);
-        karsaShowcasePickaxe.rotation.set(Math.PI * 0.4, 0, -0.05);
+        // Realistic Steel Knight's Battle Axe (Kapak Tempur Baja)
+        karsaShowcaseAxe = new THREE.Group();
+        karsaShowcaseAxe.position.set(0, -0.38, 0.1);
+        karsaShowcaseAxe.rotation.set(Math.PI * 0.4, 0, -0.05);
 
-        const pShaft = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.96, 0.09), kBootLeatherMat);
-        pShaft.position.y = 0.24;
-        const pCollar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.14), kBuckleMat);
-        pCollar.position.y = 0.62;
-        const pHeadMain = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.13, 0.13), steelMat);
-        pHeadMain.position.y = 0.68;
-        pHeadMain.castShadow = true;
-        const pTipL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.1), kArmorLightMat);
-        pTipL.position.set(0.42, 0.64, 0);
-        pTipL.rotation.z = -0.35;
-        const pTipR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.1), kArmorLightMat);
-        pTipR.position.set(-0.42, 0.64, 0);
-        pTipR.rotation.z = 0.35;
+        const aShaft = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.12, 0.09), kBootLeatherMat);
+        aShaft.position.y = 0.28;
+        const aPommel = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.09, 0.12), kBuckleMat);
+        aPommel.position.y = -0.26;
+        const aCollar = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.2, 0.15), kBuckleMat);
+        aCollar.position.y = 0.68;
+        const aHeadCenter = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.14), steelMat);
+        aHeadCenter.position.y = 0.7;
+        const aBladeMain = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.44, 0.36), steelMat);
+        aBladeMain.position.set(0, 0.72, 0.22);
+        aBladeMain.castShadow = true;
+        const aBladeEdge = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.48, 0.11), kArmorLightMat);
+        aBladeEdge.position.set(0, 0.72, 0.4);
+        const aBackSpike = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.14, 0.18), kArmorTrimMat);
+        aBackSpike.position.set(0, 0.72, -0.14);
 
-        karsaShowcasePickaxe.add(pShaft, pCollar, pHeadMain, pTipL, pTipR);
-        karsaShowcasePickaxe.visible = false;
-        kForearm.add(karsaShowcasePickaxe);
+        karsaShowcaseAxe.add(aShaft, aPommel, aCollar, aHeadCenter, aBladeMain, aBladeEdge, aBackSpike);
+        karsaShowcaseAxe.visible = false;
+        kForearm.add(karsaShowcaseAxe);
       }
 
       regVariant('karsa_crimson', arm, kArmGroup);
     }
   }
 
-  // --- 4. RAKA (Sain Saintis Muda): Tech Goggles + Neon Cyan Jacket + Scanner Pack + Tablet ---
+  // --- 4. RAKA (Character #3 — Scholar / Cendekiawan Petualang): Pointed Blue-Gold Wizard Hat + Glasses + Blue-Gold Robe + Leather Book + Realistic Hardwood-Steel Spear-Staff ---
+  let rakaSmileGroup!: THREE.Group;
+  let rakaShowcaseSpear!: THREE.Group;
   {
+    const rRobeBlue = tunic; // 0x1b336b deep royal navy-blue
+    const rRobeInner = palette.createSurfaceMat({ color: 0x122044, roughness: 0.85, metalness: 0.04 });
+    const rRobeShade = palette.createSurfaceMat({ color: 0x152754, roughness: 0.84, metalness: 0.04 });
+    const rGoldTrim = featherMat; // 0xf2be22 bright golden trim
+    const rHairBrown = palette.createSurfaceMat({ color: 0x542c14, roughness: 0.86, metalness: 0.04 });
+    const rGlassMat = palette.createSurfaceMat({ color: 0x221c1a, roughness: 0.42, metalness: 0.25 });
+    const rBootPlum = pants; // 0x3e324a dark slate-plum boots
+    const rBootSoleMat = palette.createSurfaceMat({ color: 0x211a29, roughness: 0.86, metalness: 0.04 });
+    const rLeatherMat = pack; // 0x7a441e book leather & hardwood shaft
+    const rNoseSkin = palette.createSurfaceMat({ color: 0xe6af87, roughness: 0.82, metalness: 0.04 });
+    const rSteelSpearMat = palette.createSurfaceMat({ color: 0xd5dde8, roughness: 0.25, metalness: 0.8 });
+    const rSteelRidgeMat = palette.createSurfaceMat({ color: 0x64748b, roughness: 0.35, metalness: 0.7 });
+
+    // 4A. Head, Ears, Square Glasses, Brown Hair & Tall Curved Blue-Gold Pointed Wizard Hat
     const rHead = new THREE.Group();
-    const rHairTop = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.26, 0.88), hairWarmBrown);
-    rHairTop.position.set(0, 0.82, -0.02);
-    const rHairBack = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.62, 0.24), hairWarmBrown);
-    rHairBack.position.set(0, 0.48, -0.35);
-    const goggleStrap = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.16, 0.88), darkSlate);
-    goggleStrap.position.set(0, 0.68, 0);
-    const lensL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.18, 0.12), cyanGlow);
-    lensL.position.set(0.2, 0.69, 0.44);
-    const lensR = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.18, 0.12), cyanGlow);
-    lensR.position.set(-0.2, 0.69, 0.44);
-    rHead.add(rHairTop, rHairBack, goggleStrap, lensL, lensR);
+    const rHeadCube = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.84, 0.84), skin);
+    rHeadCube.position.set(0, 0.43, 0);
+    rHeadCube.castShadow = true;
+
+    const rEarL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, 0.16), skin);
+    rEarL.position.set(0.48, 0.36, -0.02);
+    const rEarR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, 0.16), skin);
+    rEarR.position.set(-0.48, 0.36, -0.02);
+
+    const rNose = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.075, 0.048), rNoseSkin);
+    rNose.position.set(0, 0.295, 0.442);
+
+    rakaSmileGroup = new THREE.Group();
+    const rSmileMain = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.032, 0.032), mouthMat);
+    rSmileMain.position.set(0, 0.18, 0.436);
+    const rSmileL = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.032, 0.032), mouthMat);
+    rSmileL.position.set(0.075, 0.198, 0.436);
+    const rSmileR = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.032, 0.032), mouthMat);
+    rSmileR.position.set(-0.075, 0.198, 0.436);
+    rakaSmileGroup.add(rSmileMain, rSmileL, rSmileR);
+
+    // Classic Rectangular Dark-Framed Glasses (matching Character #3 front view)
+    const rGlasses = new THREE.Group();
+    const rBridge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.04, 0.04), rGlassMat);
+    rBridge.position.set(0, 0.45, 0.452);
+    for (const side of [-1, 1]) {
+      const gx = side * 0.195;
+      const gTop = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.042, 0.045), rGlassMat);
+      gTop.position.set(gx, 0.525, 0.452);
+      const gBot = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.042, 0.045), rGlassMat);
+      gBot.position.set(gx, 0.315, 0.452);
+      const gOut = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.24, 0.045), rGlassMat);
+      gOut.position.set(gx + side * 0.125, 0.42, 0.452);
+      const gIn = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.045), rGlassMat);
+      gIn.position.set(gx - side * 0.12, 0.42, 0.452);
+      const gArm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.36), rGlassMat);
+      gArm.position.set(side * 0.455, 0.46, 0.26);
+      rGlasses.add(gTop, gBot, gOut, gIn, gArm);
+    }
+    rGlasses.add(rBridge);
+
+    // Neat Dark Brown Hair under Hat Brim (front forehead corners, sideburns, full back hair)
+    const rHairFrontL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.12), rHairBrown);
+    rHairFrontL.position.set(0.35, 0.67, 0.38);
+    const rHairFrontR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.12), rHairBrown);
+    rHairFrontR.position.set(-0.35, 0.67, 0.38);
+    const rHairSideL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.68), rHairBrown);
+    rHairSideL.position.set(0.45, 0.52, -0.06);
+    const rHairSideR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.68), rHairBrown);
+    rHairSideR.position.set(-0.45, 0.52, -0.06);
+    const rHairBack = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.44, 0.18), rHairBrown);
+    rHairBack.position.set(0, 0.46, -0.37);
+    rHairBack.castShadow = true;
+
+    // Tall Pointed Blue Wizard Hat with Wide Brim & Gold Band
+    const rHatBrimMain = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.1, 1.42), rRobeBlue);
+    rHatBrimMain.position.set(0, 0.72, -0.02);
+    rHatBrimMain.castShadow = true;
+    const rHatBrimX = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.09, 1.08), rRobeBlue);
+    rHatBrimX.position.set(0, 0.72, -0.02);
+    const rHatBrimZ = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.09, 1.56), rRobeBlue);
+    rHatBrimZ.position.set(0, 0.72, -0.02);
+
+    const rHatBase = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.15, 0.86), rRobeBlue);
+    rHatBase.position.set(0, 0.83, -0.02);
+    const rHatGoldBand = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.13, 0.9), rGoldTrim);
+    rHatGoldBand.position.set(0, 0.95, -0.02);
+    const rHatTier1 = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.18, 0.72), rRobeBlue);
+    rHatTier1.position.set(0, 1.09, -0.03);
+    rHatTier1.castShadow = true;
+    const rHatTier2 = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.18, 0.56), rRobeBlue);
+    rHatTier2.position.set(0, 1.26, -0.06);
+    const rHatTier3 = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.17, 0.4), rRobeBlue);
+    rHatTier3.position.set(0, 1.42, -0.1);
+    const rHatTier4 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.26), rRobeBlue);
+    rHatTier4.position.set(0, 1.57, -0.15);
+    const rHatTip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.16), rRobeShade);
+    rHatTip.position.set(0, 1.69, -0.2);
+
+    rHead.add(
+      rHeadCube,
+      rEarL,
+      rEarR,
+      rNose,
+      rakaSmileGroup,
+      rGlasses,
+      rHairFrontL,
+      rHairFrontR,
+      rHairSideL,
+      rHairSideR,
+      rHairBack,
+      rHatBrimMain,
+      rHatBrimX,
+      rHatBrimZ,
+      rHatBase,
+      rHatGoldBand,
+      rHatTier1,
+      rHatTier2,
+      rHatTier3,
+      rHatTier4,
+      rHatTip,
+    );
     regVariant('raka_gold', headGroup, rHead);
 
+    // 4B. Upper Body: Long Flared Royal-Blue Robe + Golden V-Collar + Split Front Trim & Gold Hem
     const rBody = new THREE.Group();
-    const neonStripeL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.82, 0.64), cyanGlow);
-    neonStripeL.position.set(0.28, 0.54, 0);
-    const neonStripeR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.82, 0.64), cyanGlow);
-    neonStripeR.position.set(-0.28, 0.54, 0);
-    const techPack = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.8, 0.34), darkSlate);
-    techPack.position.set(0, 0.52, -0.44);
-    const holoRing = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 8, 20), cyanGlow);
-    holoRing.position.set(0, 0.64, -0.62);
-    rBody.add(neonStripeL, neonStripeR, techPack, holoRing);
+    const rNeck = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.38), skin);
+    rNeck.position.set(0, 0.96, 0.01);
+
+    const rInnerTunic = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.18, 0.48), rRobeInner);
+    rInnerTunic.position.set(0, 0.26, 0);
+
+    const rChest = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.72, 0.56), rRobeBlue);
+    rChest.position.set(0, 0.59, 0);
+    rChest.castShadow = true;
+
+    // Golden V-Neck Collar & Back Collar Trim
+    const rCollarVL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.06), rGoldTrim);
+    rCollarVL.position.set(0.14, 0.72, 0.285);
+    rCollarVL.rotation.z = -0.58;
+    const rCollarVR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.06), rGoldTrim);
+    rCollarVR.position.set(-0.14, 0.72, 0.285);
+    rCollarVR.rotation.z = 0.58;
+    const rCollarShoulderL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, 0.58), rGoldTrim);
+    rCollarShoulderL.position.set(0.24, 0.92, 0);
+    const rCollarShoulderR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, 0.58), rGoldTrim);
+    rCollarShoulderR.position.set(-0.24, 0.92, 0);
+    const rCollarBack = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.09, 0.07), rGoldTrim);
+    rCollarBack.position.set(0, 0.9, -0.275);
+
+    // Flared Front Split Robe Panels (Left & Right) + Vertical Gold Slit Trim
+    const rSkirtFrontL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.68, 0.58), rRobeBlue);
+    rSkirtFrontL.position.set(0.25, -0.05, 0.02);
+    rSkirtFrontL.rotation.z = 0.09;
+    rSkirtFrontL.castShadow = true;
+    const rSkirtFrontR = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.68, 0.58), rRobeBlue);
+    rSkirtFrontR.position.set(-0.25, -0.05, 0.02);
+    rSkirtFrontR.rotation.z = -0.09;
+    rSkirtFrontR.castShadow = true;
+
+    const rSlitGoldL = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.88, 0.055), rGoldTrim);
+    rSlitGoldL.position.set(0.085, 0.06, 0.295);
+    rSlitGoldL.rotation.z = 0.13;
+    const rSlitGoldR = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.88, 0.055), rGoldTrim);
+    rSlitGoldR.position.set(-0.085, 0.06, 0.295);
+    rSlitGoldR.rotation.z = -0.13;
+
+    // Gold Front Bottom Hem Borders
+    const rHemFrontL = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.075, 0.6), rGoldTrim);
+    rHemFrontL.position.set(0.28, -0.37, 0.02);
+    rHemFrontL.rotation.z = 0.09;
+    const rHemFrontR = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.075, 0.6), rGoldTrim);
+    rHemFrontR.position.set(-0.28, -0.37, 0.02);
+    rHemFrontR.rotation.z = -0.09;
+
+    // Full Back Flared Robe & Back Gold Hem (matching Character #3 back turnaround)
+    const rRobeBack = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.68, 0.24), rRobeBlue);
+    rRobeBack.position.set(0, -0.05, -0.2);
+    rRobeBack.rotation.x = 0.08;
+    rRobeBack.castShadow = true;
+    const rRobeBackHem = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.075, 0.26), rGoldTrim);
+    rRobeBackHem.position.set(0, -0.37, -0.22);
+    rRobeBackHem.rotation.x = 0.08;
+
+    rBody.add(
+      rNeck,
+      rInnerTunic,
+      rChest,
+      rCollarVL,
+      rCollarVR,
+      rCollarShoulderL,
+      rCollarShoulderR,
+      rCollarBack,
+      rSkirtFrontL,
+      rSkirtFrontR,
+      rSlitGoldL,
+      rSlitGoldR,
+      rHemFrontL,
+      rHemFrontR,
+      rRobeBack,
+      rRobeBackHem,
+    );
     regVariant('raka_gold', upperBody, rBody);
 
-    for (const arm of [leftArm, rightArm]) {
-      const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.1, 0.35), cyanGlow);
-      cuff.position.y = -0.36;
-      regVariant('raka_gold', arm, cuff);
+    // 4C. Legs & Dark Plum-Slate Boots under Robe Hem
+    for (const leg of [leftLeg, rightLeg]) {
+      const rLegGroup = new THREE.Group();
+      const rTrouser = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.66, 0.32), rRobeInner);
+      rTrouser.position.set(0, -0.32, 0);
+      const rBootShaft = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.14, 0.35), rBootPlum);
+      rBootShaft.position.set(0, -0.71, 0.01);
+      const rBootFoot = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.19, 0.45), rBootPlum);
+      rBootFoot.position.set(0, -0.87, 0.05);
+      rBootFoot.castShadow = true;
+      const rBootSole = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.07, 0.47), rBootSoleMat);
+      rBootSole.position.set(0, -1.0, 0.05);
+      rLegGroup.add(rTrouser, rBootShaft, rBootFoot, rBootSole);
+      regVariant('raka_gold', leg, rLegGroup);
     }
 
-    const tablet = new THREE.Group();
-    tablet.position.set(0.05, -0.74, 0.16);
-    tablet.rotation.set(-0.4, 0.15, 0);
-    const tFrame = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.06, 0.44), darkSlate);
-    const tScreen = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 0.36), aquaGlow);
-    tScreen.position.y = 0.01;
-    tablet.add(tFrame, tScreen);
-    regVariant('raka_gold', leftArm, tablet);
+    // 4D. Robe Sleeves with Gold Cuffs, Reference Leather Book (Left Hand) & Realistic Hardwood-Steel Spear-Staff (Right Hand)
+    for (const [arm, dir] of [
+      [leftArm, 1],
+      [rightArm, -1],
+    ] as const) {
+      const rArmGroup = new THREE.Group();
+      const rUpperSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.34, 0.31), rRobeBlue);
+      rUpperSleeve.position.set(0, -0.14, 0);
+      rUpperSleeve.castShadow = true;
+
+      const rForearm = new THREE.Group();
+      rForearm.position.set(0, -0.28, 0);
+      rForearm.rotation.x = -0.18;
+
+      const rLowerSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.33), rRobeShade);
+      rLowerSleeve.position.set(0, -0.11, 0);
+      const rGoldCuff = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.085, 0.35), rGoldTrim);
+      rGoldCuff.position.set(0, -0.23, 0);
+      const rHand = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.2, 0.24), skin);
+      rHand.position.set(0, -0.35, 0);
+      const rThumb = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.11, 0.095), skin);
+      rThumb.position.set(dir * -0.1, -0.31, 0.1);
+
+      rForearm.add(rLowerSleeve, rGoldCuff, rHand, rThumb);
+      rArmGroup.add(rUpperSleeve, rForearm);
+
+      if (dir === 1) {
+        // Signature Leather-Bound Book tucked in Left Hand (exact Character #3 turnaround prop!)
+        const rBook = new THREE.Group();
+        rBook.position.set(0.08, -0.38, 0.08);
+        rBook.rotation.set(0.18, 0.15, -0.1);
+        const bCoverL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.26), rLeatherMat);
+        bCoverL.castShadow = true;
+        const bPages = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.32, 0.22), owlCream);
+        bPages.position.set(-0.02, 0, 0.01);
+        const bSpineGold = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.36, 0.07), rGoldTrim);
+        bSpineGold.position.set(0.06, 0, 0.11);
+        rBook.add(bCoverL, bPages, bSpineGold);
+        rForearm.add(rBook);
+      }
+
+      if (dir === -1) {
+        // Realistic Hardwood & Forged Steel Spear-Staff (Tombak Kayu & Mata Baja)
+        rakaShowcaseSpear = new THREE.Group();
+        rakaShowcaseSpear.position.set(0, -0.38, 0.09);
+        rakaShowcaseSpear.rotation.set(Math.PI * 0.4, 0, -0.06);
+
+        const pShaft = new THREE.Mesh(new THREE.BoxGeometry(0.075, 1.56, 0.075), rLeatherMat);
+        pShaft.position.y = 0.26;
+        pShaft.castShadow = true;
+        const pButtCap = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.09, 0.095), rSteelRidgeMat);
+        pButtCap.position.y = -0.5;
+        const pCollar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.11), rGoldTrim);
+        pCollar.position.y = 1.02;
+        const pGuard = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.1), rSteelRidgeMat);
+        pGuard.position.y = 1.08;
+        const pBladeBase = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.28, 0.045), rSteelSpearMat);
+        pBladeBase.position.y = 1.24;
+        const pBladeRidge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.32, 0.06), rSteelRidgeMat);
+        pBladeRidge.position.y = 1.26;
+        const pBladeTip = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.16, 0.038), rSteelSpearMat);
+        pBladeTip.position.y = 1.44;
+        const pBladePoint = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.09, 0.03), rSteelSpearMat);
+        pBladePoint.position.y = 1.54;
+
+        rakaShowcaseSpear.add(
+          pShaft,
+          pButtCap,
+          pCollar,
+          pGuard,
+          pBladeBase,
+          pBladeRidge,
+          pBladeTip,
+          pBladePoint,
+        );
+        rakaShowcaseSpear.visible = false;
+        rForearm.add(rakaShowcaseSpear);
+      }
+
+      regVariant('raka_gold', arm, rArmGroup);
+    }
   }
 
   // --- 5. LUNA (Penjaga Alam): Forest Flower Circlet + Braided Hair + Quiver + Nature Bow ---
@@ -1813,9 +2092,11 @@ export function createHeroAvatar(
     hootSmileGroup,
     hootShowcaseSword,
     ariaSmileGroup,
-    ariaShowcaseTome,
+    ariaShowcaseSword,
     karsaSmileGroup,
-    karsaShowcasePickaxe,
+    karsaShowcaseAxe,
+    rakaSmileGroup,
+    rakaShowcaseSpear,
     leftSleeveMesh,
     rightSleeveMesh,
     appearanceMats: {
@@ -1848,7 +2129,8 @@ export function applyHeroAppearance(
     const isHoot = presetId === 'hoot_emerald';
     const isAria = presetId === 'aria_sky';
     const isKarsa = presetId === 'karsa_crimson';
-    const isCustomRig = isHoot || isAria || isKarsa;
+    const isRaka = presetId === 'raka_gold';
+    const isCustomRig = isHoot || isAria || isKarsa || isRaka;
     if (rig.standardBaseParts) {
       for (const obj of rig.standardBaseParts) {
         obj.visible = !isCustomRig;
@@ -1865,19 +2147,19 @@ export function applyHeroAppearance(
         hl.visible = isCustomRig;
       }
     }
-    const eyeZ = isHoot || isKarsa ? 0.442 : isAria ? 0.432 : 0.42;
+    const eyeZ = isHoot || isKarsa ? 0.442 : isRaka ? 0.436 : isAria ? 0.432 : 0.42;
     rig.rightEye.position.set(isCustomRig ? -0.185 : -0.2, isCustomRig ? 0.42 : 0.41, eyeZ);
     rig.rightEye.scale.set(isCustomRig ? 0.82 : 1, rig.rightEye.scale.y, isCustomRig ? 0.9 : 1);
     rig.leftEye.position.set(isCustomRig ? 0.185 : 0.2, isCustomRig ? 0.42 : 0.41, eyeZ);
     rig.leftEye.scale.set(isCustomRig ? 0.82 : 1, rig.leftEye.scale.y, isCustomRig ? 0.9 : 1);
     if (rig.rightBrow && rig.leftBrow) {
-      const browY = isHoot ? 0.575 : isKarsa ? 0.568 : isAria ? 0.562 : 0.515;
-      const browZ = isHoot || isKarsa ? 0.444 : isAria ? 0.434 : 0.428;
+      const browY = isHoot ? 0.575 : isKarsa || isRaka ? 0.568 : isAria ? 0.562 : 0.515;
+      const browZ = isHoot || isKarsa ? 0.444 : isRaka ? 0.438 : isAria ? 0.434 : 0.428;
       rig.rightBrow.position.set(isCustomRig ? -0.185 : -0.2, browY, browZ);
-      rig.rightBrow.scale.set(isCustomRig ? 0.88 : 1, isAria ? 0.72 : isHoot || isKarsa ? 1.08 : 1, 1);
+      rig.rightBrow.scale.set(isCustomRig ? 0.88 : 1, isAria ? 0.72 : isHoot || isKarsa ? 1.08 : 0.95, 1);
       rig.rightBrow.rotation.z = isKarsa ? -0.16 : 0;
       rig.leftBrow.position.set(isCustomRig ? 0.185 : 0.2, browY, browZ);
-      rig.leftBrow.scale.set(isCustomRig ? 0.88 : 1, isAria ? 0.72 : isHoot || isKarsa ? 1.08 : 1, 1);
+      rig.leftBrow.scale.set(isCustomRig ? 0.88 : 1, isAria ? 0.72 : isHoot || isKarsa ? 1.08 : 0.95, 1);
       rig.leftBrow.rotation.z = isKarsa ? 0.16 : 0;
       rig.leftBrow.visible = isCustomRig;
       rig.rightBrow.visible = isCustomRig;
@@ -1894,14 +2176,20 @@ export function applyHeroAppearance(
     if (rig.karsaSmileGroup) {
       rig.karsaSmileGroup.visible = isKarsa;
     }
+    if (rig.rakaSmileGroup) {
+      rig.rakaSmileGroup.visible = isRaka;
+    }
     if (rig.hootShowcaseSword) {
       rig.hootShowcaseSword.visible = isHoot && !rig.weaponGroup.visible && !rig.scubaTorch.visible;
     }
-    if (rig.ariaShowcaseTome) {
-      rig.ariaShowcaseTome.visible = false;
+    if (rig.ariaShowcaseSword) {
+      rig.ariaShowcaseSword.visible = false;
     }
-    if (rig.karsaShowcasePickaxe) {
-      rig.karsaShowcasePickaxe.visible = false;
+    if (rig.karsaShowcaseAxe) {
+      rig.karsaShowcaseAxe.visible = false;
+    }
+    if (rig.rakaShowcaseSpear) {
+      rig.rakaShowcaseSpear.visible = false;
     }
     const sleeveMat = mats.tunic;
     if (rig.leftSleeveMesh) rig.leftSleeveMesh.material = sleeveMat;
@@ -1919,8 +2207,9 @@ export function setHeroFacialExpression(
   const isHoot = rig.activePresetId === 'hoot_emerald';
   const isAria = rig.activePresetId === 'aria_sky';
   const isKarsa = rig.activePresetId === 'karsa_crimson';
-  const isCustomFace = isHoot || isAria || isKarsa;
-  const browRestY = isHoot ? 0.575 : isKarsa ? 0.568 : isAria ? 0.562 : 0.515;
+  const isRaka = rig.activePresetId === 'raka_gold';
+  const isCustomFace = isHoot || isAria || isKarsa || isRaka;
+  const browRestY = isHoot ? 0.575 : isKarsa || isRaka ? 0.568 : isAria ? 0.562 : 0.515;
   const browRestTilt = isKarsa ? 0.16 : 0;
 
   if (mode === 'neutral' && !isSpeaking) {
@@ -1938,6 +2227,7 @@ export function setHeroFacialExpression(
     if (rig.hootSmileGroup) rig.hootSmileGroup.visible = isHoot;
     if (rig.ariaSmileGroup) rig.ariaSmileGroup.visible = isAria;
     if (rig.karsaSmileGroup) rig.karsaSmileGroup.visible = isKarsa;
+    if (rig.rakaSmileGroup) rig.rakaSmileGroup.visible = isRaka;
     return;
   }
 
@@ -1975,6 +2265,9 @@ export function setHeroFacialExpression(
   if (rig.karsaSmileGroup) {
     rig.karsaSmileGroup.visible = isKarsa && !isSpeaking && mode === 'neutral';
   }
+  if (rig.rakaSmileGroup) {
+    rig.rakaSmileGroup.visible = isRaka && !isSpeaking && mode === 'neutral';
+  }
 
   if (mouthMesh) {
     mouthMesh.visible = !isCustomFace || isSpeaking || mode !== 'neutral';
@@ -2000,11 +2293,14 @@ export function setHeroWeaponVisual(
     rig.hootShowcaseSword.visible =
       rig.activePresetId === 'hoot_emerald' && !owned && !rig.scubaTorch.visible;
   }
-  if (rig.ariaShowcaseTome && owned) {
-    rig.ariaShowcaseTome.visible = false;
+  if (rig.ariaShowcaseSword && owned) {
+    rig.ariaShowcaseSword.visible = false;
   }
-  if (rig.karsaShowcasePickaxe && owned) {
-    rig.karsaShowcasePickaxe.visible = false;
+  if (rig.karsaShowcaseAxe && owned) {
+    rig.karsaShowcaseAxe.visible = false;
+  }
+  if (rig.rakaShowcaseSpear && owned) {
+    rig.rakaShowcaseSpear.visible = false;
   }
   if (typeof weaponOrColorHex === 'string') {
     WEAPON_ORDER.forEach((id) => {
@@ -2344,25 +2640,24 @@ export function applyHeroWeaponPose(
       targetRightLegZ = -0.09;
     }
   } else if (rig.activePresetId === 'aria_sky' && (aimAlpha > 0.05 || recoil > 0.02)) {
-    // Aria Arcane Rune Tome Guard & Palm Wave Cast (BattleArenaCanvas / unarmed combat pose)
-    const cast = THREE.MathUtils.clamp(recoil, 0, 1);
-    targetUpperY = THREE.MathUtils.lerp(0.24, -0.38, cast) * aimAlpha;
-    targetUpperX = THREE.MathUtils.lerp(0.04, 0.18, cast) * aimAlpha;
-    targetHeadY = -targetUpperY * 0.8;
-    targetLeftArmX = THREE.MathUtils.lerp(-1.05, -1.24, aimAlpha);
-    targetLeftArmY = 0.26 * aimAlpha;
-    targetLeftArmZ = THREE.MathUtils.lerp(-0.16, -0.24, aimAlpha);
-    targetRightArmX = THREE.MathUtils.lerp(-0.62, -1.68, cast) * aimAlpha;
-    targetRightArmY = THREE.MathUtils.lerp(-0.14, 0.26, cast) * aimAlpha;
-    targetRightArmZ = THREE.MathUtils.lerp(-0.12, 0.38, cast) * aimAlpha;
+    // Aria Agile Ranger Shortsword Slash (BattleArenaCanvas / unarmed combat pose)
+    const slash = THREE.MathUtils.clamp(recoil, 0, 1);
+    targetUpperY = THREE.MathUtils.lerp(-0.46, 0.52, slash) * aimAlpha;
+    targetUpperX = THREE.MathUtils.lerp(-0.08, 0.24, slash) * aimAlpha;
+    targetHeadY = -targetUpperY * 0.78;
+    targetRightArmX = THREE.MathUtils.lerp(-1.24, -2.05 + slash * 1.95, aimAlpha);
+    targetRightArmY = THREE.MathUtils.lerp(-0.18, 0.34, slash) * aimAlpha;
+    targetRightArmZ = THREE.MathUtils.lerp(-0.4, 0.5, slash) * aimAlpha;
+    targetLeftArmX = THREE.MathUtils.lerp(-0.85, 0.28, slash) * aimAlpha;
+    targetLeftArmZ = THREE.MathUtils.lerp(0.28, 0.44, slash) * aimAlpha;
     if (!moving) {
-      targetLeftLegX = THREE.MathUtils.lerp(-0.14, 0.22, cast);
-      targetRightLegX = THREE.MathUtils.lerp(0.14, -0.26, cast);
+      targetLeftLegX = THREE.MathUtils.lerp(-0.16, -0.34, slash);
+      targetRightLegX = THREE.MathUtils.lerp(0.16, 0.34, slash);
       targetLeftLegZ = 0.08;
       targetRightLegZ = -0.08;
     }
   } else if (rig.activePresetId === 'karsa_crimson' && (aimAlpha > 0.05 || recoil > 0.02)) {
-    // Karsa Heavy Vanguard Pickaxe Overhead Cleave (BattleArenaCanvas / unarmed combat pose)
+    // Karsa Heavy Vanguard Battle Axe Overhead Cleave (BattleArenaCanvas / unarmed combat pose)
     const smash = THREE.MathUtils.clamp(recoil, 0, 1);
     targetUpperY = THREE.MathUtils.lerp(-0.42, 0.54, smash) * aimAlpha;
     targetUpperX = THREE.MathUtils.lerp(-0.08, 0.34, smash) * aimAlpha;
@@ -2377,6 +2672,23 @@ export function applyHeroWeaponPose(
       targetRightLegX = THREE.MathUtils.lerp(0.22, 0.4, smash);
       targetLeftLegZ = 0.14;
       targetRightLegZ = -0.14;
+    }
+  } else if (rig.activePresetId === 'raka_gold' && (aimAlpha > 0.05 || recoil > 0.02)) {
+    // Raka Hardwood-Steel Spear Thrust & Sweep (BattleArenaCanvas / unarmed combat pose)
+    const thrust = THREE.MathUtils.clamp(recoil, 0, 1);
+    targetUpperY = THREE.MathUtils.lerp(0.28, -0.42, thrust) * aimAlpha;
+    targetUpperX = THREE.MathUtils.lerp(0.06, 0.24, thrust) * aimAlpha;
+    targetHeadY = -targetUpperY * 0.76;
+    targetRightArmX = THREE.MathUtils.lerp(-0.85, -1.58, thrust) * aimAlpha;
+    targetRightArmY = THREE.MathUtils.lerp(0.18, -0.24, thrust) * aimAlpha;
+    targetRightArmZ = THREE.MathUtils.lerp(-0.24, 0.18, thrust) * aimAlpha;
+    targetLeftArmX = THREE.MathUtils.lerp(-0.42, -0.68, thrust) * aimAlpha;
+    targetLeftArmZ = 0.22 * aimAlpha;
+    if (!moving) {
+      targetLeftLegX = THREE.MathUtils.lerp(-0.22, -0.42, thrust);
+      targetRightLegX = THREE.MathUtils.lerp(0.22, 0.38, thrust);
+      targetLeftLegZ = 0.09;
+      targetRightLegZ = -0.09;
     }
   }
 
@@ -2482,43 +2794,42 @@ export function applyHeroWeaponPose(
       }
       targetLeftLegZ = 0.08;
       targetRightLegZ = -0.08;
-    } else if (idle.action === 'rune_cast' && rig.activePresetId === 'aria_sky' && !hasWeapon) {
-      // Aria's signature Rune Tome study & arcane palm wave cast on Title Screen & overworld idle!
+    } else if (idle.action === 'aria_sword_kata' && rig.activePresetId === 'aria_sky' && !hasWeapon) {
+      // Aria's signature agile Ranger Shortsword 2-hit practice combo on Title Screen & overworld idle!
       const t = idle.t;
-      if (t < 0.35) {
-        const p = t / 0.35;
-        targetUpperY = THREE.MathUtils.lerp(0.05, 0.24, p) * e;
-        targetHeadY = -0.18 * p * e;
-        targetHeadX = 0.1 * p * e;
-        targetLeftArmX = THREE.MathUtils.lerp(targetLeftArmX, -1.08, e);
-        targetLeftArmY = 0.26 * e;
-        targetLeftArmZ = THREE.MathUtils.lerp(targetLeftArmZ, -0.22, e);
-        targetRightArmX = THREE.MathUtils.lerp(targetRightArmX, -1.16, e);
-        targetRightArmZ = THREE.MathUtils.lerp(targetRightArmZ, 0.26, e);
-      } else if (t < 0.72) {
-        const p = (t - 0.35) / 0.37;
-        const wave = Math.sin(p * Math.PI);
-        targetUpperY = THREE.MathUtils.lerp(0.24, -0.44, p) * e;
-        targetUpperX = 0.14 * wave * e;
-        targetHeadY = 0.22 * p * e;
-        targetLeftArmX = -1.18 * e;
-        targetLeftArmZ = -0.18 * e;
-        targetRightArmX = THREE.MathUtils.lerp(-1.16, -1.62, wave) * e;
-        targetRightArmZ = THREE.MathUtils.lerp(0.26, -0.42, p) * e;
-        targetLeftLegX = -0.18 * wave * e;
-        targetRightLegX = 0.2 * wave * e;
+      if (t < 0.34) {
+        const p = t / 0.34;
+        const slash1 = Math.sin(p * Math.PI);
+        targetUpperY = THREE.MathUtils.lerp(-0.42, 0.52, p) * e;
+        targetUpperX = 0.16 * slash1 * e;
+        targetRightArmX = THREE.MathUtils.lerp(-1.95, -0.24, p) * e;
+        targetRightArmZ = THREE.MathUtils.lerp(-0.42, 0.46, p) * e;
+        targetLeftArmX = THREE.MathUtils.lerp(-0.68, 0.24, p) * e;
+        targetLeftArmZ = 0.32 * e;
+        targetLeftLegX = -0.24 * slash1 * e;
+        targetRightLegX = 0.24 * slash1 * e;
+      } else if (t < 0.68) {
+        const p = (t - 0.34) / 0.34;
+        const slash2 = Math.sin(p * Math.PI);
+        targetUpperY = THREE.MathUtils.lerp(0.52, -0.54, p) * e;
+        targetRightArmX = THREE.MathUtils.lerp(-0.24, -1.48, p) * e;
+        targetRightArmZ = THREE.MathUtils.lerp(0.46, -0.62, p) * e;
+        targetLeftArmX = -0.95 * e;
+        targetLeftArmZ = 0.24 * e;
+        targetLeftLegX = 0.2 * slash2 * e;
+        targetRightLegX = -0.22 * slash2 * e;
       } else {
         targetUpperY = -0.12 * e;
         targetHeadY = 0.14 * e;
-        targetLeftArmX = THREE.MathUtils.lerp(targetLeftArmX, -0.92, e);
-        targetLeftArmZ = -0.14 * e;
-        targetRightArmX = THREE.MathUtils.lerp(targetRightArmX, -0.58, e);
-        targetRightArmZ = -0.28 * e;
+        targetRightArmX = THREE.MathUtils.lerp(targetRightArmX, -0.22, e);
+        targetRightArmZ = -0.16 * e;
+        targetLeftArmX = THREE.MathUtils.lerp(targetLeftArmX, -0.22, e);
+        targetLeftArmZ = 0.16 * e;
       }
       targetLeftLegZ = 0.08;
       targetRightLegZ = -0.08;
     } else if (idle.action === 'brawler_smash' && rig.activePresetId === 'karsa_crimson' && !hasWeapon) {
-      // Karsa's signature heavy pickaxe smash & warrior greeting pose on Title Screen & overworld idle!
+      // Karsa's signature heavy Battle Axe smash & warrior greeting pose on Title Screen & overworld idle!
       const t = idle.t;
       if (t < 0.36) {
         const p = t / 0.36;
@@ -2542,7 +2853,6 @@ export function applyHeroWeaponPose(
         targetLeftLegX = 0.22 * sweep * e;
         targetRightLegX = -0.24 * sweep * e;
       } else {
-        // Confident raised right-fist warrior salute (matches sheet pose)
         targetUpperY = 0.12 * e;
         targetHeadY = -0.14 * e;
         targetRightArmX = THREE.MathUtils.lerp(targetRightArmX, -1.18, e);
@@ -2552,6 +2862,40 @@ export function applyHeroWeaponPose(
       }
       targetLeftLegZ = 0.11;
       targetRightLegZ = -0.11;
+    } else if (idle.action === 'spear_kata' && rig.activePresetId === 'raka_gold' && !hasWeapon) {
+      // Raka's signature Hardwood-Steel Spear thrust & book study on Title Screen & overworld idle!
+      const t = idle.t;
+      if (t < 0.36) {
+        const p = t / 0.36;
+        const thrust = Math.sin(p * Math.PI);
+        targetUpperY = THREE.MathUtils.lerp(0.28, -0.42, p) * e;
+        targetUpperX = 0.18 * thrust * e;
+        targetRightArmX = THREE.MathUtils.lerp(-0.78, -1.58, p) * e;
+        targetRightArmZ = THREE.MathUtils.lerp(-0.26, 0.18, p) * e;
+        targetLeftArmX = -0.48 * e;
+        targetLeftArmZ = 0.22 * e;
+        targetLeftLegX = -0.24 * thrust * e;
+        targetRightLegX = 0.24 * thrust * e;
+      } else if (t < 0.68) {
+        const p = (t - 0.36) / 0.32;
+        const sweep = Math.sin(p * Math.PI);
+        targetUpperY = THREE.MathUtils.lerp(-0.42, 0.46, p) * e;
+        targetRightArmX = THREE.MathUtils.lerp(-1.58, -0.58, p) * e;
+        targetRightArmZ = THREE.MathUtils.lerp(0.18, -0.68, p) * e;
+        targetLeftArmX = -0.45 * e;
+        targetLeftArmZ = 0.2 * e;
+        targetLeftLegX = 0.18 * sweep * e;
+        targetRightLegX = -0.18 * sweep * e;
+      } else {
+        targetUpperY = 0.1 * e;
+        targetHeadY = -0.12 * e;
+        targetLeftArmX = THREE.MathUtils.lerp(targetLeftArmX, -0.35, e);
+        targetLeftArmZ = 0.16 * e;
+        targetRightArmX = THREE.MathUtils.lerp(targetRightArmX, -0.18, e);
+        targetRightArmZ = -0.14 * e;
+      }
+      targetLeftLegZ = 0.08;
+      targetRightLegZ = -0.08;
     }
   }
 
@@ -2923,27 +3267,40 @@ export function applyHeroWeaponPose(
       !isSwimming &&
       !carPose?.seated;
   }
-  if (rig.ariaShowcaseTome) {
-    const ariaCasting =
+  if (rig.ariaShowcaseSword) {
+    const ariaSlashing =
       aimAlpha > 0.18 ||
       recoil > 0.02 ||
-      (idleBlend > 0.12 && idle.action === 'rune_cast');
-    rig.ariaShowcaseTome.visible =
+      (idleBlend > 0.12 && idle.action === 'aria_sword_kata' && idle.t < 0.68);
+    rig.ariaShowcaseSword.visible =
       rig.activePresetId === 'aria_sky' &&
-      ariaCasting &&
+      ariaSlashing &&
       !rig.weaponGroup.visible &&
       !showTorch &&
       !isSwimming &&
       !carPose?.seated;
   }
-  if (rig.karsaShowcasePickaxe) {
+  if (rig.karsaShowcaseAxe) {
     const karsaSmashing =
       aimAlpha > 0.18 ||
       recoil > 0.02 ||
       (idleBlend > 0.12 && idle.action === 'brawler_smash' && idle.t < 0.68);
-    rig.karsaShowcasePickaxe.visible =
+    rig.karsaShowcaseAxe.visible =
       rig.activePresetId === 'karsa_crimson' &&
       karsaSmashing &&
+      !rig.weaponGroup.visible &&
+      !showTorch &&
+      !isSwimming &&
+      !carPose?.seated;
+  }
+  if (rig.rakaShowcaseSpear) {
+    const rakaStriking =
+      aimAlpha > 0.18 ||
+      recoil > 0.02 ||
+      (idleBlend > 0.12 && idle.action === 'spear_kata' && idle.t < 0.68);
+    rig.rakaShowcaseSpear.visible =
+      rig.activePresetId === 'raka_gold' &&
+      rakaStriking &&
       !rig.weaponGroup.visible &&
       !showTorch &&
       !isSwimming &&

@@ -30,7 +30,7 @@ const PEDESTAL_THEMES: Record<CharacterPresetId, PedestalTheme> = {
   hoot_emerald: { baseHex: 0x6b7c15, capHex: 0x8ea31f, accentHex: 0x54bfff },
   aria_sky: { baseHex: 0x6b7c15, capHex: 0x8ea31f, accentHex: 0x34d399 },
   karsa_crimson: { baseHex: 0x6b7c15, capHex: 0x8ea31f, accentHex: 0xf59e0b },
-  raka_gold: { baseHex: 0x1e293b, capHex: 0x334155, accentHex: 0x22d3ee },
+  raka_gold: { baseHex: 0x6b7c15, capHex: 0x8ea31f, accentHex: 0xf2be22 },
   luna_violet: { baseHex: 0x451a03, capHex: 0x22c55e, accentHex: 0xec4899 },
   nusa_teal: { baseHex: 0x78350f, capHex: 0xfde68a, accentHex: 0x0ea5e9 },
 };
@@ -352,12 +352,12 @@ function applyCharacterShowcasePose(
       exprMode = 'tense';
     }
   } else if (charId === 'aria_sky') {
-    // Aria Action & Arcane Rune Showcase Reel (6.8s):
-    // Sky-Step Drop -> Summon Rune Tome -> Emerald Palm Wave -> Golden Sweep -> Agile Crescent Kick -> 360° Rune Nova Slam -> Signature Smile
+    // Aria Agile Ranger Shortsword Showcase Reel (6.8s):
+    // Sky-Step Drop -> Draw Steel Shortsword -> Emerald Diagonal Slash -> Golden Backhand Cut -> Crescent Kick -> 360° Blade Nova Slam -> Signature Smile
     const COMBO_DUR = 6.8;
     const t = sTime % COMBO_DUR;
-    if (rig.ariaShowcaseTome) {
-      rig.ariaShowcaseTome.visible = t >= 0.65 && t < 4.7;
+    if (rig.ariaShowcaseSword) {
+      rig.ariaShowcaseSword.visible = t >= 0.65 && t < 4.7;
     }
 
     if (t < 0.65) {
@@ -393,75 +393,73 @@ function applyCharacterShowcasePose(
       targetRightLegZ = -0.1;
       exprMode = 'tense';
     } else if (t < 1.3) {
-      // Phase 2: Summon Ancient Rune Tome & Focus Stance
+      // Phase 2: Draw Steel Shortsword & Ranger Guard Stance
       const p = smooth01((t - 0.65) / 0.65);
-      targetBodyRotY = -0.22 * p;
+      targetBodyRotY = -0.26 * p;
       targetBodyY = Math.sin(t * 9) * 0.015;
-      targetUpperY = 0.24 * p;
+      targetUpperY = -0.36 * p;
       targetUpperX = 0.04;
-      targetHeadY = -0.18 * p;
-      targetHeadX = 0.06 * p;
-      targetLeftArmX = THREE.MathUtils.lerp(-0.52, -1.16, p);
-      targetLeftArmY = 0.28 * p;
-      targetLeftArmZ = THREE.MathUtils.lerp(0.18, -0.2, p);
-      targetRightArmX = THREE.MathUtils.lerp(-0.52, -1.32, p);
-      targetRightArmY = -0.18 * p;
-      targetRightArmZ = THREE.MathUtils.lerp(-0.18, 0.26, p);
+      targetHeadY = 0.26 * p;
+      targetLeftArmX = THREE.MathUtils.lerp(-0.52, -0.92, p);
+      targetLeftArmY = 0.22 * p;
+      targetLeftArmZ = THREE.MathUtils.lerp(0.18, 0.32, p);
+      targetRightArmX = THREE.MathUtils.lerp(-0.52, -2.02, p);
+      targetRightArmY = -0.16 * p;
+      targetRightArmZ = THREE.MathUtils.lerp(-0.18, -0.38, p);
       targetLeftLegX = -0.16;
       targetRightLegX = 0.18;
       targetLeftLegZ = 0.09;
       targetRightLegZ = -0.09;
       exprMode = 'tense';
     } else if (t < 2.05) {
-      // Phase 3: Arcane Palm Strike #1 — Emerald Rune Wave
+      // Phase 3: Shortsword Strike #1 — Swift Emerald Diagonal Slash
       const p = smooth01((t - 1.3) / 0.75);
-      const snap = Math.min(1, p * 2.2);
-      targetBodyRotY = THREE.MathUtils.lerp(-0.22, 0.22, snap);
+      const snap = Math.min(1, p * 2.25);
+      targetBodyRotY = THREE.MathUtils.lerp(-0.26, 0.24, snap);
       targetBodyY = -0.05 * Math.sin(snap * Math.PI);
-      targetUpperY = THREE.MathUtils.lerp(0.24, -0.58, snap);
-      targetUpperX = 0.2 * snap;
-      targetHeadY = 0.28 * snap;
-      targetLeftArmX = -1.18;
-      targetLeftArmY = 0.26;
-      targetLeftArmZ = -0.18;
-      targetRightArmX = THREE.MathUtils.lerp(-1.32, -1.68, snap);
-      targetRightArmY = THREE.MathUtils.lerp(-0.18, 0.34, snap);
-      targetRightArmZ = THREE.MathUtils.lerp(0.26, -0.44, snap);
+      targetUpperY = THREE.MathUtils.lerp(-0.36, 0.6, snap);
+      targetUpperX = 0.22 * snap;
+      targetHeadY = -0.26 * snap;
+      targetLeftArmX = THREE.MathUtils.lerp(-0.92, 0.32, snap);
+      targetLeftArmZ = 0.38;
+      targetRightArmX = THREE.MathUtils.lerp(-2.02, -0.22, snap);
+      targetRightArmY = THREE.MathUtils.lerp(-0.16, 0.32, snap);
+      targetRightArmZ = THREE.MathUtils.lerp(-0.38, 0.52, snap);
       targetLeftLegX = -0.36 * snap;
       targetRightLegX = 0.36 * snap;
       targetLeftLegZ = 0.1;
       targetRightLegZ = -0.1;
-      if (t >= 1.36 && t < 1.72) {
-        const sp = (t - 1.36) / 0.36;
+      if (t >= 1.35 && t < 1.7) {
+        const sp = (t - 1.35) / 0.35;
         vfxOut.slash1Opacity = Math.sin(sp * Math.PI) * 0.92;
-        vfxOut.slash1RotZ = THREE.MathUtils.lerp(-0.48, 0.78, sp);
-        vfxOut.slash1Scale = 0.88 + sp * 0.32;
+        vfxOut.slash1RotZ = THREE.MathUtils.lerp(-0.55, 0.82, sp);
+        vfxOut.slash1Scale = 0.88 + sp * 0.28;
       }
       exprMode = 'fierce';
     } else if (t < 2.8) {
-      // Phase 4: Spinning Arcane Crescent Sweep #2 — Golden Rune Arc
+      // Phase 4: Shortsword Strike #2 — Lightning Backhand Cross-Cut
       const p = smooth01((t - 2.05) / 0.75);
-      const snap = Math.min(1, p * 2.1);
-      targetBodyRotY = THREE.MathUtils.lerp(0.22, -0.32, snap);
+      const snap = Math.min(1, p * 2.15);
+      targetBodyRotY = THREE.MathUtils.lerp(0.24, -0.32, snap);
       targetBodyY = Math.sin(snap * Math.PI) * 0.08;
-      targetUpperY = THREE.MathUtils.lerp(-0.58, 0.62, snap);
-      targetUpperX = THREE.MathUtils.lerp(0.2, -0.04, snap);
-      targetHeadY = -0.3 * snap;
-      targetLeftArmX = THREE.MathUtils.lerp(-1.18, -0.96, snap);
+      targetUpperY = THREE.MathUtils.lerp(0.6, -0.66, snap);
+      targetUpperX = THREE.MathUtils.lerp(0.22, -0.06, snap);
+      targetHeadY = 0.3 * snap;
+      targetLeftArmX = THREE.MathUtils.lerp(0.32, -1.04, snap);
       targetLeftArmY = 0.22;
-      targetLeftArmZ = 0.26 * snap;
-      targetRightArmX = THREE.MathUtils.lerp(-1.68, -0.34, snap);
-      targetRightArmY = THREE.MathUtils.lerp(0.34, -0.36, snap);
-      targetRightArmZ = THREE.MathUtils.lerp(-0.44, 0.66, snap);
+      targetLeftArmZ = 0.34;
+      targetRightArmX = THREE.MathUtils.lerp(-0.22, -1.54, snap);
+      targetRightArmY = THREE.MathUtils.lerp(0.32, -0.44, snap);
+      targetRightArmZ = THREE.MathUtils.lerp(0.52, -0.7, snap);
       targetLeftLegX = THREE.MathUtils.lerp(-0.36, 0.32, snap);
       targetRightLegX = THREE.MathUtils.lerp(0.36, -0.34, snap);
       targetLeftLegZ = 0.1;
       targetRightLegZ = -0.1;
-      if (t >= 2.12 && t < 2.48) {
-        const sp = (t - 2.12) / 0.36;
+      if (t >= 2.12 && t < 2.46) {
+        const sp = (t - 2.12) / 0.34;
         vfxOut.slash2Opacity = Math.sin(sp * Math.PI) * 0.92;
-        vfxOut.slash2RotZ = THREE.MathUtils.lerp(0.68, -0.78, sp);
-        vfxOut.slash2Scale = 0.9 + sp * 0.3;
+        vfxOut.slash2RotZ = THREE.MathUtils.lerp(0.72, -0.8, sp);
+        vfxOut.slash2Scale = 0.9 + sp * 0.28;
       }
       exprMode = 'fierce';
     } else if (t < 3.6) {
@@ -564,12 +562,12 @@ function applyCharacterShowcasePose(
       exprMode = 'tense';
     }
   } else if (charId === 'karsa_crimson') {
-    // Karsa Vanguard Brawler & Pickaxe Smash Showcase Reel (6.8s):
-    // Meteor Stomp Drop -> Gauntlet Clash Taunt -> Overhead Pickaxe Cleave -> Shield-Breaker Sweep -> Shoulder Ram & High Knee -> 360° Tornado Slam -> Signature Reference Pose
+    // Karsa Vanguard Brawler & Steel Battle Axe Showcase Reel (6.8s):
+    // Meteor Stomp Drop -> Gauntlet Clash Taunt -> Overhead Battle Axe Cleave -> Shield-Breaker Sweep -> Shoulder Ram & High Knee -> 360° Tornado Slam -> Signature Reference Pose
     const COMBO_DUR = 6.8;
     const t = sTime % COMBO_DUR;
-    if (rig.karsaShowcasePickaxe) {
-      rig.karsaShowcasePickaxe.visible = t >= 1.22 && t < 4.55;
+    if (rig.karsaShowcaseAxe) {
+      rig.karsaShowcaseAxe.visible = t >= 1.22 && t < 4.55;
     }
 
     if (t < 0.65) {
@@ -792,30 +790,230 @@ function applyCharacterShowcasePose(
       exprMode = 'tense';
     }
   } else if (charId === 'raka_gold') {
-    // Raka: Young tech scientist — snappy hop, raises Scanner Tablet & rapidly taps hologram
-    const hop =
-      sTime < 0.45
-        ? Math.sin((sTime / 0.45) * Math.PI) * 0.12
-        : Math.abs(Math.sin(totalTime * 3.1)) * 0.02;
-    const tap = Math.sin(totalTime * 16) * 0.14;
-    targetBodyY = hop;
-    targetBodyRotY = -0.18 + Math.sin(totalTime * 1.2) * 0.08;
-    targetUpperX = 0.07;
-    targetUpperY = 0.22;
-    targetHeadX = act * 0.14 - 0.04;
-    targetHeadY = -0.18 + (act > 0.3 ? 0.12 : Math.sin(totalTime * 2.1) * 0.18);
-    targetHeadZ = -0.07 * Math.sin(totalTime * 1.6);
-    targetLeftArmX = -1.04 - act * 0.18;
-    targetLeftArmY = 0.24;
-    targetLeftArmZ = -0.26;
-    targetRightArmX = act > 0.12 ? -1.18 + tap * act : -0.22 + Math.sin(totalTime * 2.2) * 0.05;
-    targetRightArmY = act > 0.12 ? 0.25 : 0;
-    targetRightArmZ = act > 0.12 ? 0.46 * act : -0.16;
-    targetLeftLegX = -0.15;
-    targetRightLegX = 0.12;
-    targetLeftLegZ = 0.07;
-    targetRightLegZ = -0.07;
-    exprMode = act > 0.2 ? 'tense' : 'neutral';
+    // Raka Scholar-Lancer & Hardwood-Steel Spear Showcase Reel (6.8s):
+    // Agile Drop -> Book Tactics Focus -> Spear Piercing Lunge -> Wide Polearm Sweep -> Vault Kick -> 360° Helicopter Spear Spin & Slam -> Signature Reference Pose
+    const COMBO_DUR = 6.8;
+    const t = sTime % COMBO_DUR;
+    if (rig.rakaShowcaseSpear) {
+      rig.rakaShowcaseSpear.visible = t >= 1.25 && t < 4.65;
+    }
+
+    if (t < 0.65) {
+      // Phase 1: Nimble Scholar Drop Landing
+      if (t < 0.27) {
+        const p = smooth01(t / 0.27);
+        targetBodyY = THREE.MathUtils.lerp(0.48, -0.06, p);
+        targetUpperX = THREE.MathUtils.lerp(-0.08, 0.22, p);
+        targetLeftArmX = THREE.MathUtils.lerp(-1.15, -0.65, p);
+        targetLeftArmZ = THREE.MathUtils.lerp(0.62, 0.34, p);
+        targetRightArmX = THREE.MathUtils.lerp(-1.15, -0.65, p);
+        targetRightArmZ = THREE.MathUtils.lerp(-0.62, -0.34, p);
+        targetLeftLegX = THREE.MathUtils.lerp(-0.36, -0.18, p);
+        targetRightLegX = THREE.MathUtils.lerp(0.28, 0.18, p);
+      } else {
+        const p = smooth01((t - 0.27) / 0.38);
+        squashOffset = -Math.sin(p * Math.PI) * 0.12;
+        targetBodyY = THREE.MathUtils.lerp(-0.1, 0, p);
+        targetUpperX = THREE.MathUtils.lerp(0.22, 0.04, p);
+        targetLeftArmX = THREE.MathUtils.lerp(-0.65, -0.52, p);
+        targetLeftArmZ = THREE.MathUtils.lerp(0.34, 0.18, p);
+        targetRightArmX = THREE.MathUtils.lerp(-0.65, -0.52, p);
+        targetRightArmZ = THREE.MathUtils.lerp(-0.34, -0.18, p);
+        targetLeftLegX = THREE.MathUtils.lerp(-0.18, -0.1, p);
+        targetRightLegX = THREE.MathUtils.lerp(0.18, 0.1, p);
+        if (t < 0.52) {
+          const rp = (t - 0.27) / 0.25;
+          vfxOut.slamRingOpacity = (1 - rp) * 0.54;
+          vfxOut.slamRingScale = 0.42 + rp * 0.85;
+        }
+      }
+      targetLeftLegZ = 0.09;
+      targetRightLegZ = -0.09;
+      exprMode = 'tense';
+    } else if (t < 1.25) {
+      // Phase 2: Leather Book Tactical Inspection & Ready Stance
+      const p = smooth01((t - 0.65) / 0.6);
+      targetBodyRotY = 0.18 * p;
+      targetBodyY = Math.sin(t * 8.5) * 0.015;
+      targetUpperY = -0.14 * p;
+      targetUpperX = 0.05;
+      targetHeadY = 0.16 * p;
+      targetHeadX = 0.09 * p;
+      targetLeftArmX = THREE.MathUtils.lerp(-0.52, -0.96, p);
+      targetLeftArmY = -0.22 * p;
+      targetLeftArmZ = THREE.MathUtils.lerp(0.18, -0.18, p);
+      targetRightArmX = THREE.MathUtils.lerp(-0.52, -0.82, p);
+      targetRightArmZ = THREE.MathUtils.lerp(-0.18, -0.32, p);
+      targetLeftLegX = -0.14;
+      targetRightLegX = 0.16;
+      targetLeftLegZ = 0.09;
+      targetRightLegZ = -0.09;
+      exprMode = 'tense';
+    } else if (t < 1.95) {
+      // Phase 3: Spear Strike #1 — Lightning Piercing Lunge
+      if (t < 1.44) {
+        const p = smooth01((t - 1.25) / 0.19);
+        targetBodyRotY = THREE.MathUtils.lerp(0.18, 0.34, p);
+        targetUpperY = THREE.MathUtils.lerp(-0.14, 0.46, p);
+        targetUpperX = -0.08 * p;
+        targetHeadY = -0.28 * p;
+        targetRightArmX = THREE.MathUtils.lerp(-0.82, -0.38, p);
+        targetRightArmZ = -0.34;
+        targetLeftArmX = -0.68;
+        targetLeftArmZ = 0.24;
+        targetLeftLegX = 0.18;
+        targetRightLegX = -0.22;
+      } else {
+        const p = smooth01((t - 1.44) / 0.51);
+        const snap = Math.min(1, p * 2.25);
+        targetBodyRotY = THREE.MathUtils.lerp(0.34, -0.26, snap);
+        targetBodyY = -0.06 * Math.sin(snap * Math.PI);
+        targetUpperY = THREE.MathUtils.lerp(0.46, -0.58, snap);
+        targetUpperX = 0.24 * snap;
+        targetHeadY = 0.32 * snap;
+        targetRightArmX = THREE.MathUtils.lerp(-0.38, -1.68, snap);
+        targetRightArmY = THREE.MathUtils.lerp(0.12, -0.24, snap);
+        targetRightArmZ = THREE.MathUtils.lerp(-0.34, 0.22, snap);
+        targetLeftArmX = THREE.MathUtils.lerp(-0.68, -0.42, snap);
+        targetLeftArmZ = 0.28;
+        targetLeftLegX = -0.44 * snap;
+        targetRightLegX = 0.42 * snap;
+        if (t >= 1.46 && t < 1.78) {
+          const sp = (t - 1.46) / 0.32;
+          vfxOut.slash1Opacity = Math.sin(sp * Math.PI) * 0.92;
+          vfxOut.slash1RotZ = THREE.MathUtils.lerp(-0.32, 0.55, sp);
+          vfxOut.slash1Scale = 0.9 + sp * 0.32;
+        }
+      }
+      targetLeftLegZ = 0.1;
+      targetRightLegZ = -0.1;
+      exprMode = 'fierce';
+    } else if (t < 2.68) {
+      // Phase 4: Spear Strike #2 — Wide Sweeping Polearm Arc Cut
+      const p = smooth01((t - 1.95) / 0.73);
+      const snap = Math.min(1, p * 2.15);
+      targetBodyRotY = THREE.MathUtils.lerp(-0.26, 0.32, snap);
+      targetBodyY = Math.sin(snap * Math.PI) * 0.08;
+      targetUpperY = THREE.MathUtils.lerp(-0.58, 0.64, snap);
+      targetUpperX = THREE.MathUtils.lerp(0.24, -0.04, snap);
+      targetHeadY = -0.34 * snap;
+      targetRightArmX = THREE.MathUtils.lerp(-1.68, -0.58, snap);
+      targetRightArmY = THREE.MathUtils.lerp(-0.24, 0.42, snap);
+      targetRightArmZ = THREE.MathUtils.lerp(0.22, -0.68, snap);
+      targetLeftArmX = -0.46;
+      targetLeftArmZ = 0.34;
+      targetLeftLegX = THREE.MathUtils.lerp(-0.44, 0.34, snap);
+      targetRightLegX = THREE.MathUtils.lerp(0.42, -0.36, snap);
+      targetLeftLegZ = 0.1;
+      targetRightLegZ = -0.1;
+      if (t >= 2.02 && t < 2.38) {
+        const sp = (t - 2.02) / 0.36;
+        vfxOut.slash2Opacity = Math.sin(sp * Math.PI) * 0.92;
+        vfxOut.slash2RotZ = THREE.MathUtils.lerp(0.75, -0.82, sp);
+        vfxOut.slash2Scale = 0.92 + sp * 0.3;
+      }
+      exprMode = 'fierce';
+    } else if (t < 3.48) {
+      // Phase 5: Agile Polearm Vault & High Crescent Kick
+      const p = smooth01((t - 2.68) / 0.8);
+      const kickEnv = Math.sin(p * Math.PI);
+      targetBodyRotY = THREE.MathUtils.lerp(0.32, -0.54, kickEnv);
+      targetBodyRotZ = -0.14 * kickEnv;
+      targetBodyY = 0.1 * kickEnv;
+      targetUpperZ = -0.18 * kickEnv;
+      targetUpperX = 0.14 * kickEnv;
+      targetHeadY = 0.32 * kickEnv;
+      targetHeadZ = 0.12 * kickEnv;
+      targetLeftLegX = THREE.MathUtils.lerp(0.18, -1.26, kickEnv);
+      targetLeftLegZ = 0.4 * kickEnv + 0.08;
+      targetRightLegX = 0.18 * kickEnv;
+      targetRightLegZ = -0.1;
+      targetRightArmX = THREE.MathUtils.lerp(-0.58, -1.35, kickEnv);
+      targetRightArmZ = -0.64 * kickEnv - 0.18;
+      targetLeftArmX = THREE.MathUtils.lerp(-0.46, -1.12, kickEnv);
+      targetLeftArmZ = 0.38 * kickEnv + 0.16;
+      exprMode = 'fierce';
+    } else if (t < 4.65) {
+      // Phase 6: 360° Helicopter Spear Tornado Spin & Ground Slam
+      if (t < 4.15) {
+        const p = (t - 3.48) / 0.67;
+        const arc = Math.sin(p * Math.PI);
+        targetBodyY = arc * 0.44;
+        targetBodyRotY = p * Math.PI * 2;
+        targetUpperX = 0.12;
+        targetUpperY = 0.34 * arc;
+        targetRightArmX = -1.46;
+        targetRightArmZ = -0.94;
+        targetLeftArmX = -0.92;
+        targetLeftArmZ = 0.68;
+        targetLeftLegX = -0.28 * arc;
+        targetRightLegX = 0.34 * arc;
+        targetLeftLegZ = 0.12;
+        targetRightLegZ = -0.12;
+        vfxOut.spinHaloOpacity = arc * 0.88;
+        vfxOut.spinHaloRotY = -p * Math.PI * 4;
+      } else {
+        spinWrapNeeded = true;
+        const p = smooth01((t - 4.15) / 0.5);
+        const impact = Math.sin(p * Math.PI);
+        squashOffset = -impact * 0.16;
+        targetBodyY = -0.12 * impact;
+        targetBodyRotY = 0.1;
+        targetUpperX = 0.34 * (1 - p * 0.45);
+        targetUpperY = 0.22 * (1 - p);
+        targetRightArmX = THREE.MathUtils.lerp(-0.46, -0.78, p);
+        targetRightArmZ = THREE.MathUtils.lerp(0.14, -0.2, p);
+        targetLeftArmX = THREE.MathUtils.lerp(-0.35, -0.42, p);
+        targetLeftArmZ = 0.26;
+        targetLeftLegX = -0.24 * (1 - p * 0.5);
+        targetRightLegX = 0.24 * (1 - p * 0.5);
+        targetLeftLegZ = 0.12;
+        targetRightLegZ = -0.12;
+        const sp = (t - 4.15) / 0.5;
+        vfxOut.slamRingOpacity = (1 - sp) * 0.92;
+        vfxOut.slamRingScale = 0.4 + sp * 1.48;
+        if (t < 4.24) {
+          vfxOut.emitSlamSparks = true;
+        }
+      }
+      exprMode = 'fierce';
+    } else if (t < 5.9) {
+      // Phase 7: Signature Character #3 Reference Pose (Book in left hand, relaxed upright stance)
+      spinWrapNeeded = true;
+      targetBodyY = Math.sin(totalTime * 2.3) * 0.014;
+      targetBodyRotY = -0.1;
+      targetUpperX = -0.02;
+      targetUpperY = 0.06;
+      targetHeadX = -0.02;
+      targetHeadY = -0.06;
+      targetHeadZ = 0.02;
+      targetLeftArmX = -0.12 + Math.sin(totalTime * 2.3) * 0.04;
+      targetLeftArmZ = 0.12;
+      targetRightArmX = -0.12 + Math.cos(totalTime * 2.3) * 0.04;
+      targetRightArmZ = -0.12;
+      targetLeftLegX = -0.04;
+      targetRightLegX = 0.04;
+      targetLeftLegZ = 0.06;
+      targetRightLegZ = -0.06;
+      exprMode = 'neutral';
+    } else {
+      // Phase 8: Tactician Guard Ready Bounce
+      spinWrapNeeded = true;
+      targetBodyY = Math.abs(Math.sin(totalTime * 4.4)) * 0.024;
+      targetBodyRotY = Math.sin(totalTime * 1.3) * 0.08;
+      targetUpperX = 0.04;
+      targetUpperY = Math.sin(totalTime * 2.0) * 0.06;
+      targetHeadY = -Math.sin(totalTime * 1.5) * 0.08;
+      targetLeftArmX = -0.46 + Math.sin(totalTime * 4.4) * 0.05;
+      targetLeftArmZ = 0.2;
+      targetRightArmX = -0.46 + Math.cos(totalTime * 4.4) * 0.05;
+      targetRightArmZ = -0.2;
+      targetLeftLegX = -0.08;
+      targetRightLegX = 0.08;
+      targetLeftLegZ = 0.08;
+      targetRightLegZ = -0.08;
+      exprMode = 'tense';
+    }
   } else if (charId === 'luna_violet') {
     // Luna: Agile Nature Guardian — springs into iconic Bow-Draw archer stance aimed at viewer
     const hop =
@@ -878,7 +1076,10 @@ function applyCharacterShowcasePose(
   setHeroFacialExpression(rig, exprMode, totalTime, false);
 
   const isActionReelChar =
-    charId === 'hoot_emerald' || charId === 'aria_sky' || charId === 'karsa_crimson';
+    charId === 'hoot_emerald' ||
+    charId === 'aria_sky' ||
+    charId === 'karsa_crimson' ||
+    charId === 'raka_gold';
   const dampRate = isActionReelChar ? 20 : 12;
   if (spinWrapNeeded && Math.abs(rig.body.rotation.y) > Math.PI) {
     rig.body.rotation.y =
@@ -1026,7 +1227,10 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
     glowDisc.position.y = 0.09;
 
     const initUseGrassDisc =
-      initCharId === 'hoot_emerald' || initCharId === 'aria_sky' || initCharId === 'karsa_crimson';
+      initCharId === 'hoot_emerald' ||
+      initCharId === 'aria_sky' ||
+      initCharId === 'karsa_crimson' ||
+      initCharId === 'raka_gold';
     const squarePedestal = new THREE.Group();
     squarePedestal.add(baseBlock, capBlock, accentTrim, glowDisc);
     squarePedestal.visible = !initUseGrassDisc;
@@ -1081,9 +1285,21 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
 
     // Pre-allocated Combat Showcase VFX (Sword Slash Arcs, Tornado Halo, Ground Slam Ring & Sparks)
     const initAccentColor =
-      initCharId === 'aria_sky' ? 0x34d399 : initCharId === 'karsa_crimson' ? 0xf59e0b : 0x38bdf8;
+      initCharId === 'aria_sky'
+        ? 0x34d399
+        : initCharId === 'karsa_crimson'
+          ? 0xf59e0b
+          : initCharId === 'raka_gold'
+            ? 0xfacc15
+            : 0x38bdf8;
     const initHaloColor =
-      initCharId === 'aria_sky' ? 0x2dd4bf : initCharId === 'karsa_crimson' ? 0xfbbf24 : 0x67e8f9;
+      initCharId === 'aria_sky'
+        ? 0x2dd4bf
+        : initCharId === 'karsa_crimson'
+          ? 0xfbbf24
+          : initCharId === 'raka_gold'
+            ? 0x60a5fa
+            : 0x67e8f9;
     const slash1Mat = new THREE.MeshBasicMaterial({
       color: initAccentColor,
       transparent: true,
@@ -1196,6 +1412,8 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
           showcaseTimeRef.current = 1.28;
         } else if (activeCharacterRef.current === 'karsa_crimson') {
           showcaseTimeRef.current = 1.22;
+        } else if (activeCharacterRef.current === 'raka_gold') {
+          showcaseTimeRef.current = 1.25;
         }
       }
     };
@@ -1277,7 +1495,8 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
         const turntableAmp =
           activeCharacterRef.current === 'hoot_emerald' ||
           activeCharacterRef.current === 'aria_sky' ||
-          activeCharacterRef.current === 'karsa_crimson'
+          activeCharacterRef.current === 'karsa_crimson' ||
+          activeCharacterRef.current === 'raka_gold'
             ? 0.14
             : 0.24;
         pivot.rotation.y = Math.sin(totalTime * 0.52) * turntableAmp;
@@ -1446,16 +1665,31 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
     const pGroups = pedestalGroupsRef.current;
     if (pGroups) {
       const useGrassDisc =
-        characterId === 'hoot_emerald' || characterId === 'aria_sky' || characterId === 'karsa_crimson';
+        characterId === 'hoot_emerald' ||
+        characterId === 'aria_sky' ||
+        characterId === 'karsa_crimson' ||
+        characterId === 'raka_gold';
       pGroups.grassDisc.visible = useGrassDisc;
       pGroups.square.visible = !useGrassDisc;
     }
     const vfxMats = vfxMatsRef.current;
     if (vfxMats) {
       const accentHex =
-        characterId === 'aria_sky' ? 0x34d399 : characterId === 'karsa_crimson' ? 0xf59e0b : 0x38bdf8;
+        characterId === 'aria_sky'
+          ? 0x34d399
+          : characterId === 'karsa_crimson'
+            ? 0xf59e0b
+            : characterId === 'raka_gold'
+              ? 0xfacc15
+              : 0x38bdf8;
       const haloHex =
-        characterId === 'aria_sky' ? 0x2dd4bf : characterId === 'karsa_crimson' ? 0xfbbf24 : 0x67e8f9;
+        characterId === 'aria_sky'
+          ? 0x2dd4bf
+          : characterId === 'karsa_crimson'
+            ? 0xfbbf24
+            : characterId === 'raka_gold'
+              ? 0x60a5fa
+              : 0x67e8f9;
       vfxMats.slash1.color.setHex(accentHex);
       vfxMats.spinHalo.color.setHex(haloHex);
       vfxMats.sparkAccent.color.setHex(accentHex);
