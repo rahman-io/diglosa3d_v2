@@ -28,7 +28,7 @@ interface PedestalTheme {
 
 const PEDESTAL_THEMES: Record<CharacterPresetId, PedestalTheme> = {
   hoot_emerald: { baseHex: 0x6b7c15, capHex: 0x8ea31f, accentHex: 0x54bfff },
-  aria_sky: { baseHex: 0x475569, capHex: 0x94a3b8, accentHex: 0x2dd4bf },
+  aria_sky: { baseHex: 0x6b7c15, capHex: 0x8ea31f, accentHex: 0x34d399 },
   karsa_crimson: { baseHex: 0x7c2d12, capHex: 0xd97706, accentHex: 0xf59e0b },
   raka_gold: { baseHex: 0x1e293b, capHex: 0x334155, accentHex: 0x22d3ee },
   luna_violet: { baseHex: 0x451a03, capHex: 0x22c55e, accentHex: 0xec4899 },
@@ -352,23 +352,217 @@ function applyCharacterShowcasePose(
       exprMode = 'tense';
     }
   } else if (charId === 'aria_sky') {
-    // Aria: Serene Grand Translator — holds glowing Rune Tome open & traces runes gracefully
-    const castWave = Math.sin(totalTime * 3.8);
-    targetBodyY = Math.sin(totalTime * 2.0) * 0.018;
-    targetBodyRotY = -0.14 + Math.sin(totalTime * 0.7) * 0.06;
-    targetUpperX = -0.03 + Math.sin(totalTime * 1.8) * 0.025;
-    targetUpperY = 0.18 - act * 0.08;
-    targetHeadX = 0.04 + flourish * 0.1 - intro * 0.08;
-    targetHeadY = -0.16 + Math.sin(totalTime * 1.1) * 0.1;
-    targetHeadZ = -0.06 * act;
-    targetLeftArmX = -0.95 - act * 0.18;
-    targetLeftArmY = 0.28;
-    targetLeftArmZ = -0.24;
-    targetRightArmX = -0.58 - act * 0.78 + castWave * 0.12 * act;
-    targetRightArmY = -0.2;
-    targetRightArmZ = 0.12 + act * 0.28 + Math.cos(totalTime * 3.8) * 0.14 * act;
-    targetLeftLegX = -0.14;
-    targetRightLegX = 0.12;
+    // Aria Action & Arcane Rune Showcase Reel (6.8s):
+    // Sky-Step Drop -> Summon Rune Tome -> Emerald Palm Wave -> Golden Sweep -> Agile Crescent Kick -> 360° Rune Nova Slam -> Signature Smile
+    const COMBO_DUR = 6.8;
+    const t = sTime % COMBO_DUR;
+    if (rig.ariaShowcaseTome) {
+      rig.ariaShowcaseTome.visible = t >= 0.65 && t < 4.7;
+    }
+
+    if (t < 0.65) {
+      // Phase 1: Graceful Sky-Step Landing
+      if (t < 0.28) {
+        const p = smooth01(t / 0.28);
+        targetBodyY = THREE.MathUtils.lerp(0.48, -0.06, p);
+        targetUpperX = THREE.MathUtils.lerp(-0.08, 0.22, p);
+        targetLeftArmX = THREE.MathUtils.lerp(-1.25, -0.68, p);
+        targetLeftArmZ = THREE.MathUtils.lerp(0.68, 0.34, p);
+        targetRightArmX = THREE.MathUtils.lerp(-1.25, -0.68, p);
+        targetRightArmZ = THREE.MathUtils.lerp(-0.68, -0.34, p);
+        targetLeftLegX = THREE.MathUtils.lerp(-0.38, -0.2, p);
+        targetRightLegX = THREE.MathUtils.lerp(0.3, 0.2, p);
+      } else {
+        const p = smooth01((t - 0.28) / 0.37);
+        squashOffset = -Math.sin(p * Math.PI) * 0.12;
+        targetBodyY = THREE.MathUtils.lerp(-0.1, 0, p);
+        targetUpperX = THREE.MathUtils.lerp(0.22, 0.04, p);
+        targetLeftArmX = THREE.MathUtils.lerp(-0.68, -0.52, p);
+        targetLeftArmZ = THREE.MathUtils.lerp(0.34, 0.18, p);
+        targetRightArmX = THREE.MathUtils.lerp(-0.68, -0.52, p);
+        targetRightArmZ = THREE.MathUtils.lerp(-0.34, -0.18, p);
+        targetLeftLegX = THREE.MathUtils.lerp(-0.2, -0.1, p);
+        targetRightLegX = THREE.MathUtils.lerp(0.2, 0.1, p);
+        if (t < 0.54) {
+          const rp = (t - 0.28) / 0.26;
+          vfxOut.slamRingOpacity = (1 - rp) * 0.52;
+          vfxOut.slamRingScale = 0.42 + rp * 0.85;
+        }
+      }
+      targetLeftLegZ = 0.1;
+      targetRightLegZ = -0.1;
+      exprMode = 'tense';
+    } else if (t < 1.3) {
+      // Phase 2: Summon Ancient Rune Tome & Focus Stance
+      const p = smooth01((t - 0.65) / 0.65);
+      targetBodyRotY = -0.22 * p;
+      targetBodyY = Math.sin(t * 9) * 0.015;
+      targetUpperY = 0.24 * p;
+      targetUpperX = 0.04;
+      targetHeadY = -0.18 * p;
+      targetHeadX = 0.06 * p;
+      targetLeftArmX = THREE.MathUtils.lerp(-0.52, -1.16, p);
+      targetLeftArmY = 0.28 * p;
+      targetLeftArmZ = THREE.MathUtils.lerp(0.18, -0.2, p);
+      targetRightArmX = THREE.MathUtils.lerp(-0.52, -1.32, p);
+      targetRightArmY = -0.18 * p;
+      targetRightArmZ = THREE.MathUtils.lerp(-0.18, 0.26, p);
+      targetLeftLegX = -0.16;
+      targetRightLegX = 0.18;
+      targetLeftLegZ = 0.09;
+      targetRightLegZ = -0.09;
+      exprMode = 'tense';
+    } else if (t < 2.05) {
+      // Phase 3: Arcane Palm Strike #1 — Emerald Rune Wave
+      const p = smooth01((t - 1.3) / 0.75);
+      const snap = Math.min(1, p * 2.2);
+      targetBodyRotY = THREE.MathUtils.lerp(-0.22, 0.22, snap);
+      targetBodyY = -0.05 * Math.sin(snap * Math.PI);
+      targetUpperY = THREE.MathUtils.lerp(0.24, -0.58, snap);
+      targetUpperX = 0.2 * snap;
+      targetHeadY = 0.28 * snap;
+      targetLeftArmX = -1.18;
+      targetLeftArmY = 0.26;
+      targetLeftArmZ = -0.18;
+      targetRightArmX = THREE.MathUtils.lerp(-1.32, -1.68, snap);
+      targetRightArmY = THREE.MathUtils.lerp(-0.18, 0.34, snap);
+      targetRightArmZ = THREE.MathUtils.lerp(0.26, -0.44, snap);
+      targetLeftLegX = -0.36 * snap;
+      targetRightLegX = 0.36 * snap;
+      targetLeftLegZ = 0.1;
+      targetRightLegZ = -0.1;
+      if (t >= 1.36 && t < 1.72) {
+        const sp = (t - 1.36) / 0.36;
+        vfxOut.slash1Opacity = Math.sin(sp * Math.PI) * 0.92;
+        vfxOut.slash1RotZ = THREE.MathUtils.lerp(-0.48, 0.78, sp);
+        vfxOut.slash1Scale = 0.88 + sp * 0.32;
+      }
+      exprMode = 'fierce';
+    } else if (t < 2.8) {
+      // Phase 4: Spinning Arcane Crescent Sweep #2 — Golden Rune Arc
+      const p = smooth01((t - 2.05) / 0.75);
+      const snap = Math.min(1, p * 2.1);
+      targetBodyRotY = THREE.MathUtils.lerp(0.22, -0.32, snap);
+      targetBodyY = Math.sin(snap * Math.PI) * 0.08;
+      targetUpperY = THREE.MathUtils.lerp(-0.58, 0.62, snap);
+      targetUpperX = THREE.MathUtils.lerp(0.2, -0.04, snap);
+      targetHeadY = -0.3 * snap;
+      targetLeftArmX = THREE.MathUtils.lerp(-1.18, -0.96, snap);
+      targetLeftArmY = 0.22;
+      targetLeftArmZ = 0.26 * snap;
+      targetRightArmX = THREE.MathUtils.lerp(-1.68, -0.34, snap);
+      targetRightArmY = THREE.MathUtils.lerp(0.34, -0.36, snap);
+      targetRightArmZ = THREE.MathUtils.lerp(-0.44, 0.66, snap);
+      targetLeftLegX = THREE.MathUtils.lerp(-0.36, 0.32, snap);
+      targetRightLegX = THREE.MathUtils.lerp(0.36, -0.34, snap);
+      targetLeftLegZ = 0.1;
+      targetRightLegZ = -0.1;
+      if (t >= 2.12 && t < 2.48) {
+        const sp = (t - 2.12) / 0.36;
+        vfxOut.slash2Opacity = Math.sin(sp * Math.PI) * 0.92;
+        vfxOut.slash2RotZ = THREE.MathUtils.lerp(0.68, -0.78, sp);
+        vfxOut.slash2Scale = 0.9 + sp * 0.3;
+      }
+      exprMode = 'fierce';
+    } else if (t < 3.6) {
+      // Phase 5: Agile Side-Step & Martial High Crescent Kick
+      const p = smooth01((t - 2.8) / 0.8);
+      const kickEnv = Math.sin(p * Math.PI);
+      targetBodyRotY = THREE.MathUtils.lerp(-0.32, 0.58, kickEnv);
+      targetBodyRotZ = 0.14 * kickEnv;
+      targetBodyY = 0.08 * kickEnv;
+      targetUpperZ = 0.18 * kickEnv;
+      targetUpperX = 0.14 * kickEnv;
+      targetHeadY = -0.32 * kickEnv;
+      targetHeadZ = -0.12 * kickEnv;
+      targetRightLegX = THREE.MathUtils.lerp(0.18, -1.28, kickEnv);
+      targetRightLegZ = -0.42 * kickEnv - 0.08;
+      targetLeftLegX = 0.18 * kickEnv;
+      targetLeftLegZ = 0.1;
+      targetLeftArmX = THREE.MathUtils.lerp(-0.96, -1.32, kickEnv);
+      targetLeftArmZ = 0.42 * kickEnv;
+      targetRightArmX = THREE.MathUtils.lerp(-0.34, 0.42, kickEnv);
+      targetRightArmZ = -0.58 * kickEnv - 0.18;
+      exprMode = 'fierce';
+    } else if (t < 4.7) {
+      // Phase 6: 360° Grand Translator Ascension & Rune Nova Slam
+      if (t < 4.22) {
+        const p = (t - 3.6) / 0.62;
+        const arc = Math.sin(p * Math.PI);
+        targetBodyY = arc * 0.46;
+        targetBodyRotY = p * Math.PI * 2;
+        targetUpperX = -0.06;
+        targetLeftArmX = -1.72;
+        targetLeftArmZ = 0.64;
+        targetRightArmX = -1.72;
+        targetRightArmZ = -0.64;
+        targetLeftLegX = -0.26 * arc;
+        targetRightLegX = 0.3 * arc;
+        targetLeftLegZ = 0.12;
+        targetRightLegZ = -0.12;
+        vfxOut.spinHaloOpacity = arc * 0.88;
+        vfxOut.spinHaloRotY = -p * Math.PI * 4;
+      } else {
+        spinWrapNeeded = true;
+        const p = smooth01((t - 4.22) / 0.48);
+        const impact = Math.sin(p * Math.PI);
+        squashOffset = -impact * 0.16;
+        targetBodyY = -0.11 * impact;
+        targetBodyRotY = -0.1;
+        targetUpperX = 0.28 * (1 - p * 0.5);
+        targetLeftArmX = THREE.MathUtils.lerp(-0.9, -0.5, p);
+        targetLeftArmZ = 0.48 * (1 - p * 0.4);
+        targetRightArmX = THREE.MathUtils.lerp(-0.9, -0.5, p);
+        targetRightArmZ = -0.48 * (1 - p * 0.4);
+        targetLeftLegX = -0.22 * (1 - p * 0.5);
+        targetRightLegX = 0.22 * (1 - p * 0.5);
+        targetLeftLegZ = 0.12;
+        targetRightLegZ = -0.12;
+        const sp = (t - 4.22) / 0.48;
+        vfxOut.slamRingOpacity = (1 - sp) * 0.92;
+        vfxOut.slamRingScale = 0.4 + sp * 1.48;
+        if (t < 4.3) {
+          vfxOut.emitSlamSparks = true;
+        }
+      }
+      exprMode = 'fierce';
+    } else if (t < 5.9) {
+      // Phase 7: Charming Signature Heroine Pose (100% matching reference silhouette)
+      spinWrapNeeded = true;
+      targetBodyY = Math.sin(totalTime * 2.4) * 0.014;
+      targetBodyRotY = -0.12;
+      targetUpperX = -0.02;
+      targetUpperY = 0.08;
+      targetHeadX = -0.02;
+      targetHeadY = -0.08;
+      targetHeadZ = 0.03;
+      targetLeftArmX = -0.16 + Math.sin(totalTime * 2.4) * 0.04;
+      targetLeftArmZ = 0.14;
+      targetRightArmX = -0.16 + Math.cos(totalTime * 2.4) * 0.04;
+      targetRightArmZ = -0.14;
+      targetLeftLegX = -0.04;
+      targetRightLegX = 0.04;
+      targetLeftLegZ = 0.06;
+      targetRightLegZ = -0.06;
+      exprMode = 'neutral';
+    } else {
+      // Phase 8: Nimble Ranger Ready Bounce
+      spinWrapNeeded = true;
+      targetBodyY = Math.abs(Math.sin(totalTime * 4.4)) * 0.024;
+      targetBodyRotY = Math.sin(totalTime * 1.3) * 0.08;
+      targetUpperX = 0.03;
+      targetUpperY = Math.sin(totalTime * 2.0) * 0.06;
+      targetHeadY = -Math.sin(totalTime * 1.5) * 0.08;
+      targetLeftArmX = -0.42 + Math.sin(totalTime * 4.4) * 0.06;
+      targetLeftArmZ = 0.22;
+      targetRightArmX = -0.42 + Math.cos(totalTime * 4.4) * 0.06;
+      targetRightArmZ = -0.22;
+      targetLeftLegX = -0.08;
+      targetRightLegX = 0.08;
+      targetLeftLegZ = 0.08;
+      targetRightLegZ = -0.08;
+      exprMode = 'tense';
+    }
   } else if (charId === 'karsa_crimson') {
     // Karsa: Heavy fearless brawler — power stomp, hoists Pickaxe & flexes bare right fist
     const drop = sTime < 0.3 ? (0.3 - sTime) * 0.35 : 0;
@@ -479,12 +673,13 @@ function applyCharacterShowcasePose(
   rig.rightEye.scale.y = blinkY;
   setHeroFacialExpression(rig, exprMode, totalTime, false);
 
-  const dampRate = charId === 'hoot_emerald' ? 20 : 12;
+  const isActionReelChar = charId === 'hoot_emerald' || charId === 'aria_sky';
+  const dampRate = isActionReelChar ? 20 : 12;
   if (spinWrapNeeded && Math.abs(rig.body.rotation.y) > Math.PI) {
     rig.body.rotation.y =
       THREE.MathUtils.euclideanModulo(rig.body.rotation.y + Math.PI, Math.PI * 2) - Math.PI;
   }
-  const bodyYawDamp = charId === 'hoot_emerald' && !spinWrapNeeded ? 28 : dampRate;
+  const bodyYawDamp = isActionReelChar && !spinWrapNeeded ? 28 : dampRate;
   rig.body.position.y = THREE.MathUtils.damp(rig.body.position.y, targetBodyY, dampRate, dt);
   rig.body.rotation.y = THREE.MathUtils.damp(rig.body.rotation.y, targetBodyRotY, bodyYawDamp, dt);
   rig.body.rotation.z = THREE.MathUtils.damp(rig.body.rotation.z, targetBodyRotZ, dampRate, dt);
@@ -494,7 +689,7 @@ function applyCharacterShowcasePose(
   rig.headGroup.rotation.x = THREE.MathUtils.damp(rig.headGroup.rotation.x, targetHeadX, dampRate, dt);
   rig.headGroup.rotation.y = THREE.MathUtils.damp(rig.headGroup.rotation.y, targetHeadY, dampRate, dt);
   rig.headGroup.rotation.z = THREE.MathUtils.damp(rig.headGroup.rotation.z, targetHeadZ, dampRate, dt);
-  const armDamp = charId === 'hoot_emerald' ? 24 : 15;
+  const armDamp = isActionReelChar ? 24 : 15;
   rig.leftArm.rotation.x = THREE.MathUtils.damp(rig.leftArm.rotation.x, targetLeftArmX, armDamp, dt);
   rig.leftArm.rotation.y = THREE.MathUtils.damp(rig.leftArm.rotation.y, targetLeftArmY, armDamp, dt);
   rig.leftArm.rotation.z = THREE.MathUtils.damp(rig.leftArm.rotation.z, targetLeftArmZ, armDamp, dt);
@@ -525,6 +720,11 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
     cap: SurfaceMaterial;
     accent: SurfaceMaterial;
     ring: SurfaceMaterial;
+  } | null>(null);
+  const vfxMatsRef = useRef<{
+    slash1: THREE.MeshBasicMaterial;
+    spinHalo: THREE.MeshBasicMaterial;
+    sparkAccent: THREE.MeshBasicMaterial;
   } | null>(null);
 
   useEffect(() => {
@@ -620,11 +820,12 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
     glowDisc.rotation.x = -Math.PI / 2;
     glowDisc.position.y = 0.09;
 
+    const initUseGrassDisc = initCharId === 'hoot_emerald' || initCharId === 'aria_sky';
     const squarePedestal = new THREE.Group();
     squarePedestal.add(baseBlock, capBlock, accentTrim, glowDisc);
-    squarePedestal.visible = initCharId !== 'hoot_emerald';
+    squarePedestal.visible = !initUseGrassDisc;
 
-    // Round Olive-Green Grass Disc Pedestal for Blocky Adventurer Hoot
+    // Round Olive-Green Grass Disc Pedestal for Blocky Adventurers
     const grassDiscGroup = new THREE.Group();
     const grassDiscRimMat = palette.createSurfaceMat({ color: 0x6b7c15, roughness: 0.85, metalness: 0.05 });
     const grassDiscTopMat = palette.createSurfaceMat({ color: 0x90a622, roughness: 0.8, metalness: 0.04 });
@@ -649,7 +850,7 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
       tuftSide.rotation.z = -rot - 0.28;
       grassDiscGroup.add(tuft, tuftSide);
     }
-    grassDiscGroup.visible = initCharId === 'hoot_emerald';
+    grassDiscGroup.visible = initUseGrassDisc;
 
     pedestalGroup.add(squarePedestal, grassDiscGroup);
     pedestalGroup.position.y = -1.15;
@@ -673,8 +874,10 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
     pivot.add(rig.root);
 
     // Pre-allocated Combat Showcase VFX (Sword Slash Arcs, Tornado Halo, Ground Slam Ring & Sparks)
+    const initAccentColor = initCharId === 'aria_sky' ? 0x34d399 : 0x38bdf8;
+    const initHaloColor = initCharId === 'aria_sky' ? 0x2dd4bf : 0x67e8f9;
     const slash1Mat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
+      color: initAccentColor,
       transparent: true,
       opacity: 0,
       side: THREE.DoubleSide,
@@ -704,7 +907,7 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
     slash2Mesh.visible = false;
 
     const spinHaloMat = new THREE.MeshBasicMaterial({
-      color: 0x67e8f9,
+      color: initHaloColor,
       transparent: true,
       opacity: 0,
       side: THREE.DoubleSide,
@@ -731,8 +934,13 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
     slamRingMesh.visible = false;
 
     const sparkGeo = new THREE.OctahedronGeometry(0.065, 0);
-    const sparkCyanMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    const sparkCyanMat = new THREE.MeshBasicMaterial({ color: initAccentColor });
     const sparkGoldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    vfxMatsRef.current = {
+      slash1: slash1Mat,
+      spinHalo: spinHaloMat,
+      sparkAccent: sparkCyanMat,
+    };
     const sparkPool: Array<{
       mesh: THREE.Mesh;
       vx: number;
@@ -773,8 +981,12 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
     };
     const onPointerUp = (e: PointerEvent) => {
       const dist = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
-      if (dist < 6 && activeCharacterRef.current === 'hoot_emerald') {
-        showcaseTimeRef.current = 1.15;
+      if (dist < 6) {
+        if (activeCharacterRef.current === 'hoot_emerald') {
+          showcaseTimeRef.current = 1.15;
+        } else if (activeCharacterRef.current === 'aria_sky') {
+          showcaseTimeRef.current = 1.28;
+        }
       }
     };
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
@@ -852,7 +1064,10 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
       slamSparkCooldown = Math.max(0, slamSparkCooldown - dt);
 
       if (!userInteracting) {
-        const turntableAmp = activeCharacterRef.current === 'hoot_emerald' ? 0.14 : 0.24;
+        const turntableAmp =
+          activeCharacterRef.current === 'hoot_emerald' || activeCharacterRef.current === 'aria_sky'
+            ? 0.14
+            : 0.24;
         pivot.rotation.y = Math.sin(totalTime * 0.52) * turntableAmp;
         pedestalGroup.rotation.y = pivot.rotation.y;
       }
@@ -976,6 +1191,7 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
       rigRef.current = null;
       pedestalGroupsRef.current = null;
       pedestalMatsRef.current = null;
+      vfxMatsRef.current = null;
       window.cancelAnimationFrame(frameId);
       window.clearTimeout(timerId);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -1017,9 +1233,17 @@ export const HeroPreviewCanvas: React.FC<HeroPreviewCanvasProps> = ({
     }
     const pGroups = pedestalGroupsRef.current;
     if (pGroups) {
-      const isHoot = characterId === 'hoot_emerald';
-      pGroups.grassDisc.visible = isHoot;
-      pGroups.square.visible = !isHoot;
+      const useGrassDisc = characterId === 'hoot_emerald' || characterId === 'aria_sky';
+      pGroups.grassDisc.visible = useGrassDisc;
+      pGroups.square.visible = !useGrassDisc;
+    }
+    const vfxMats = vfxMatsRef.current;
+    if (vfxMats) {
+      const accentHex = characterId === 'aria_sky' ? 0x34d399 : 0x38bdf8;
+      const haloHex = characterId === 'aria_sky' ? 0x2dd4bf : 0x67e8f9;
+      vfxMats.slash1.color.setHex(accentHex);
+      vfxMats.spinHalo.color.setHex(haloHex);
+      vfxMats.sparkAccent.color.setHex(accentHex);
     }
     const mats = pedestalMatsRef.current;
     if (mats) {
