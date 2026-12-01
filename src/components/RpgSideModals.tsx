@@ -15,6 +15,7 @@ import {
   Settings,
   User as UserIcon,
   Volume2,
+  Waves,
   X,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
@@ -390,9 +391,17 @@ export const RpgSideModals: React.FC<RpgSideModalsProps> = ({
                           <img
                             src="./assets/aistudio/Gemini_Generated_Image_o4clnqo4clnqo4cl_c0838042.jpeg"
                             alt="Pakaian Renang"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                              const next = e.currentTarget.nextElementSibling as HTMLElement | null;
+                              if (next) next.style.display = 'inline-flex';
+                            }}
                             className="h-full w-full scale-[1.42] object-cover"
                             draggable={false}
                           />
+                          <span className="hidden h-full w-full items-center justify-center text-cyan-300">
+                            <Waves className="h-5 w-5" />
+                          </span>
                         </span>
                         <div className="min-w-0">
                           <div className="truncate text-xs font-black text-cyan-200">
@@ -432,9 +441,17 @@ export const RpgSideModals: React.FC<RpgSideModalsProps> = ({
                           <img
                             src="./assets/aistudio/Gemini_Generated_Image_q4s0n7q4s0n7q4s0_03737224.jpeg"
                             alt="Akses Dunia Laut"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                              const next = e.currentTarget.nextElementSibling as HTMLElement | null;
+                              if (next) next.style.display = 'inline-flex';
+                            }}
                             className="h-full w-full scale-[1.14] object-cover"
                             draggable={false}
                           />
+                          <span className="hidden h-full w-full items-center justify-center text-sky-300">
+                            <Waves className="h-5 w-5" />
+                          </span>
                         </span>
                         <div className="min-w-0">
                           <div className="truncate text-xs font-black text-amber-200">

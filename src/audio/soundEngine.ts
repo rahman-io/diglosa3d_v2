@@ -68,12 +68,19 @@ class SoundEngine {
   private noiseBuf: AudioBuffer | null = null;
   private muted = false;
   private clipTemplates: Partial<Record<AudioClipKey, HTMLAudioElement>> = {};
+  private unavailableClips = new Set<AudioClipKey>();
   private activeClips = new Set<HTMLAudioElement>();
   private lastClipAt: Partial<Record<AudioClipKey | 'monster_any', number>> = {};
   private lastVillagerChimeAt = 0;
   private walkAudio: HTMLAudioElement | null = null;
+  private walkUnavailable = false;
+  private nextWalkPulseAt = 0;
+  private walkPlaybackRate = 1.0;
   private isWalking = false;
   private swimAudio: HTMLAudioElement | null = null;
+  private swimUnavailable = false;
+  private nextSwimPulseAt = 0;
+  private swimPlaybackRate = 1.0;
   private isSwimmingSound = false;
   private introAudio: HTMLAudioElement | null = null;
   private introActive = false;
@@ -105,6 +112,9 @@ class SoundEngine {
       (Object.keys(AUDIO_CLIP_PATHS) as AudioClipKey[]).forEach((key) => {
         const audio = new Audio(AUDIO_CLIP_PATHS[key]);
         audio.preload = isLowEnd && !instantClips.has(key) ? 'metadata' : 'auto';
+        audio.addEventListener('error', () => {
+          this.unavailableClips.add(key);
+        });
         this.clipTemplates[key] = audio;
       });
       const intro = new Audio(INTRO_AUDIO_PATH);
@@ -127,12 +137,18 @@ class SoundEngine {
       walk.preload = 'metadata';
       walk.loop = true;
       walk.volume = 0.45;
+      walk.addEventListener('error', () => {
+        this.walkUnavailable = true;
+      });
       this.walkAudio = walk;
 
       const swim = new Audio(SWIM_AUDIO_PATH);
       swim.preload = 'metadata';
       swim.loop = true;
       swim.volume = 0.44;
+      swim.addEventListener('error', () => {
+        this.swimUnavailable = true;
+      });
       this.swimAudio = swim;
 
       (['day', 'night', 'deep_sea'] as const).forEach((mode) => {
@@ -144,6 +160,7 @@ class SoundEngine {
       });
 
       const onPointerDownGlobal = (e: PointerEvent) => {
+        this.ensureContext();
         const target = e.target as Element | null;
         const btn = target?.closest('button, [role="button"]');
         if (
@@ -161,6 +178,7 @@ class SoundEngine {
         this.syncSwimPlayback();
       };
       const onKeyDownGlobal = () => {
+        this.ensureContext();
         this.syncIntroPlayback();
         this.syncProloguePlayback();
         this.syncAmbientPlayback();
@@ -189,39 +207,71 @@ class SoundEngine {
 
   private syncWalkPlayback(): void {
     const el = this.walkAudio;
-    if (!el) return;
     if (this.muted || !this.isWalking) {
-      el.pause();
-      if (el.currentTime > 0) {
-        try {
-          el.currentTime = 0;
-        } catch {
-          // ignore if metadata not yet loaded
+      if (el) {
+        el.pause();
+        if (el.currentTime > 0) {
+          try {
+            el.currentTime = 0;
+          } catch {
+            // ignore if metadata not yet loaded
+          }
         }
       }
       return;
     }
+    if (this.walkUnavailable || !el || el.error || el.networkState === 3) {
+      this.walkUnavailable = true;
+      const now = performance.now();
+      if (now >= this.nextWalkPulseAt) {
+        const stepInterval = Math.max(175, Math.min(390, 295 / Math.max(0.6, this.walkPlaybackRate)));
+        this.nextWalkPulseAt = now + stepInterval;
+        this.filteredNoise(0.045, 0.036, 0, 'bandpass', 580, 280, 1.1);
+        this.beep(115, 0.04, 'triangle', 0.028, 62);
+      }
+      return;
+    }
     if (el.paused) {
-      el.play().catch(() => {});
+      el.play().catch((err) => {
+        if (err?.name !== 'NotAllowedError') {
+          this.walkUnavailable = true;
+        }
+      });
     }
   }
 
   private syncSwimPlayback(): void {
     const el = this.swimAudio;
-    if (!el) return;
     if (this.muted || !this.isSwimmingSound) {
-      el.pause();
-      if (el.currentTime > 0) {
-        try {
-          el.currentTime = 0;
-        } catch {
-          // ignore if metadata not yet loaded
+      if (el) {
+        el.pause();
+        if (el.currentTime > 0) {
+          try {
+            el.currentTime = 0;
+          } catch {
+            // ignore if metadata not yet loaded
+          }
         }
       }
       return;
     }
+    if (this.swimUnavailable || !el || el.error || el.networkState === 3) {
+      this.swimUnavailable = true;
+      const now = performance.now();
+      if (now >= this.nextSwimPulseAt) {
+        const strokeInterval = Math.max(260, Math.min(540, 410 / Math.max(0.6, this.swimPlaybackRate)));
+        this.nextSwimPulseAt = now + strokeInterval;
+        this.filteredNoise(0.14, 0.045, 0, 'bandpass', 720, 320, 0.8);
+        this.beep(210, 0.08, 'sine', 0.025, 110);
+      }
+      return;
+    }
     if (el.paused) {
-      el.play().catch(() => {});
+      el.play().catch((err) => {
+        if (err?.name !== 'NotAllowedError') {
+          this.swimUnavailable = true;
+        }
+      });
     }
   }
 
@@ -352,6 +402,7 @@ class SoundEngine {
 
   public setWalking(walking: boolean, playbackRate = 1.0): void {
     this.isWalking = walking;
+    this.walkPlaybackRate = playbackRate;
     if (this.walkAudio) {
       this.walkAudio.playbackRate = playbackRate;
     }
@@ -360,6 +411,7 @@ class SoundEngine {
 
   public setSwimmingAudio(swimming: boolean, playbackRate = 1.0): void {
     this.isSwimmingSound = swimming;
+    this.swimPlaybackRate = playbackRate;
     if (this.swimAudio) {
       this.swimAudio.playbackRate = playbackRate;
     }
@@ -384,8 +436,9 @@ class SoundEngine {
     volume = 0.75,
     cooldownMs = 0,
     cooldownBucket?: AudioClipKey | 'monster_any',
+    fallback?: () => void,
   ): void {
-    if (this.muted || typeof Audio === 'undefined') return;
+    if (this.muted) return;
     const nowMs = Date.now();
     const bucket = cooldownBucket || key;
     if (cooldownMs > 0) {
@@ -394,17 +447,46 @@ class SoundEngine {
       this.lastClipAt[bucket] = nowMs;
     }
     const base = this.clipTemplates[key];
+    if (
+      typeof Audio === 'undefined' ||
+      this.unavailableClips.has(key) ||
+      (base && (base.error || base.networkState === 3))
+    ) {
+      if (base && (base.error || base.networkState === 3)) {
+        this.unavailableClips.add(key);
+      }
+      if (fallback) fallback();
+      else this.playProceduralClipFallback(key);
+      return;
+    }
     const el = base
       ? (base.cloneNode(true) as HTMLAudioElement)
       : new Audio(AUDIO_CLIP_PATHS[key]);
     el.volume = Math.max(0, Math.min(1, volume));
     this.activeClips.add(el);
-    const cleanup = () => {
+    let settled = false;
+    const onDone = () => {
+      if (settled) return;
+      settled = true;
       this.activeClips.delete(el);
     };
-    el.addEventListener('ended', cleanup, { once: true });
-    el.addEventListener('error', cleanup, { once: true });
-    el.play().catch(cleanup);
+    const onFail = (err?: unknown) => {
+      if (settled) return;
+      settled = true;
+      this.activeClips.delete(el);
+      const errName =
+        err && typeof err === 'object' && 'name' in err
+          ? String((err as { name?: unknown }).name)
+          : '';
+      if (el.error || (base && base.error) || (errName && errName !== 'NotAllowedError')) {
+        this.unavailableClips.add(key);
+      }
+      if (fallback) fallback();
+      else this.playProceduralClipFallback(key);
+    };
+    el.addEventListener('ended', onDone, { once: true });
+    el.addEventListener('error', () => onFail(), { once: true });
+    el.play().catch(onFail);
   }
 
   private ensureContext(): AudioContext | null {
@@ -479,11 +561,9 @@ class SoundEngine {
     osc.stop(now + duration + 0.02);
   }
 
-  private noise(duration: number, volume: number, delay = 0, highpassHz = 600): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
+  private ensureNoiseBuffer(ctx: AudioContext): AudioBuffer {
     if (!this.noiseBuf) {
-      const len = Math.floor(ctx.sampleRate * 0.5);
+      const len = Math.floor(ctx.sampleRate * 0.65);
       const buf = ctx.createBuffer(1, len, ctx.sampleRate);
       const data = buf.getChannelData(0);
       for (let i = 0; i < len; i++) {
@@ -491,9 +571,15 @@ class SoundEngine {
       }
       this.noiseBuf = buf;
     }
+    return this.noiseBuf;
+  }
+
+  private noise(duration: number, volume: number, delay = 0, highpassHz = 600): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
     const now = ctx.currentTime + delay;
     const src = ctx.createBufferSource();
-    src.buffer = this.noiseBuf;
+    src.buffer = this.ensureNoiseBuffer(ctx);
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'highpass';
@@ -508,6 +594,123 @@ class SoundEngine {
     gain.connect(ctx.destination);
     src.start(now);
     src.stop(now + duration + 0.02);
+  }
+
+  private filteredNoise(
+    duration: number,
+    volume: number,
+    delay = 0,
+    filterType: BiquadFilterType = 'bandpass',
+    freqStart = 1400,
+    freqEnd = 450,
+    q = 0.85,
+  ): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime + delay;
+    const src = ctx.createBufferSource();
+    src.buffer = this.ensureNoiseBuffer(ctx);
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.Q.setValueAtTime(q, now);
+    filter.frequency.setValueAtTime(Math.max(60, freqStart), now);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(60, freqEnd), now + duration);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now);
+    src.stop(now + duration + 0.02);
+  }
+
+  private playProceduralShoot(weaponId?: WeaponId): void {
+    const v = 0.93 + Math.random() * 0.14;
+    if (weaponId === 'harpun') {
+      this.beep(165 * v, 0.13, 'triangle', 0.25, 44 * v);
+      this.beep(680 * v, 0.045, 'sawtooth', 0.11, 210 * v);
+      this.filteredNoise(0.11, 0.22, 0, 'bandpass', 1550 * v, 420 * v, 0.9);
+      this.filteredNoise(0.16, 0.09, 0.014, 'highpass', 750, 480, 0.7);
+      return;
+    }
+    const isHeavyPistol =
+      !weaponId ||
+      weaponId === 'emas' ||
+      weaponId === 'biji' ||
+      weaponId === 'jarum' ||
+      weaponId === 'kristal';
+    if (isHeavyPistol) {
+      // Punchy crisp pistol crack + chest-kick thump + gunpowder burst tail
+      this.beep(1180 * v, 0.024, 'square', 0.13, 250 * v);
+      this.beep(198 * v, 0.125, 'triangle', 0.28, 42 * v);
+      this.filteredNoise(0.11, 0.28, 0, 'bandpass', 2200 * v, 580 * v, 0.75);
+      this.filteredNoise(0.19, 0.12, 0.012, 'highpass', 820, 460, 0.7);
+    } else {
+      // Snappy slingshot-pistol / rapid blaster shot (ketapel, kerikil, saus, kertas)
+      this.beep(840 * v, 0.038, 'sawtooth', 0.12, 190 * v);
+      this.beep(255 * v, 0.105, 'triangle', 0.25, 52 * v);
+      this.filteredNoise(0.095, 0.24, 0, 'bandpass', 1850 * v, 520 * v, 0.85);
+      this.filteredNoise(0.14, 0.095, 0.01, 'highpass', 920, 560, 0.7);
+    }
+  }
+
+  private playProceduralClipFallback(key: AudioClipKey, weaponId?: WeaponId): void {
+    switch (key) {
+      case 'shoot_1':
+      case 'shoot_2':
+        this.playProceduralShoot(weaponId);
+        break;
+      case 'button_click':
+        this.beep(660, 0.026, 'triangle', 0.075, 420);
+        this.filteredNoise(0.016, 0.035, 0, 'highpass', 1800, 1200, 0.7);
+        break;
+      case 'collect':
+        this.beep(587.33, 0.08, 'triangle', 0.11, 740);
+        this.beep(880, 0.12, 'sine', 0.11, 1174.66, 0.055);
+        break;
+      case 'correct_answer':
+        this.beep(523.25, 0.1, 'triangle', 0.11);
+        this.beep(659.25, 0.11, 'triangle', 0.11, undefined, 0.065);
+        this.beep(1046.5, 0.18, 'sine', 0.12, undefined, 0.13);
+        break;
+      case 'wrong_answer':
+        this.beep(210, 0.14, 'sawtooth', 0.085, 130);
+        this.beep(155, 0.18, 'sawtooth', 0.075, 98, 0.09);
+        break;
+      case 'game_over':
+        [392.0, 349.23, 311.13, 233.08].forEach((f, i) => {
+          this.beep(f, 0.24, 'triangle', 0.1, f * 0.94, i * 0.16);
+        });
+        break;
+      case 'game_winner':
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          this.beep(f, 0.2, 'triangle', 0.11, f * 1.03, i * 0.085);
+        });
+        break;
+      case 'monster_1':
+      case 'monster_2':
+        this.beep(122, 0.26, 'sawtooth', 0.11, 54);
+        this.filteredNoise(0.28, 0.12, 0, 'lowpass', 620, 220, 0.9);
+        break;
+      case 'grunt':
+        this.beep(185, 0.1, 'sawtooth', 0.11, 72);
+        this.filteredNoise(0.08, 0.12, 0, 'bandpass', 720, 280, 0.9);
+        break;
+      case 'boom':
+        this.beep(125, 0.34, 'triangle', 0.24, 32);
+        this.beep(85, 0.38, 'sawtooth', 0.12, 28, 0.01);
+        this.filteredNoise(0.42, 0.28, 0, 'lowpass', 920, 140, 0.7);
+        break;
+      case 'jump_to_swim':
+        this.beep(380, 0.14, 'sine', 0.09, 140);
+        this.filteredNoise(0.22, 0.14, 0.04, 'bandpass', 1200, 420, 0.75);
+        break;
+    }
   }
 
   // 14 Diglosa SFX
@@ -525,7 +728,7 @@ class SoundEngine {
 
   public playShoot(weaponId?: WeaponId): void {
     const key: AudioClipKey = weaponId ? WEAPON_SHOOT_CLIP[weaponId] : 'shoot_1';
-    this.playClip(key, 0.72, 35);
+    this.playClip(key, 0.72, 35, undefined, () => this.playProceduralShoot(weaponId));
   }
 
   public playHit(): void {

@@ -166,36 +166,72 @@ export const StarterWeaponPixelIcon: React.FC<{ className?: string }> = ({
 /** Custom Wetsuit & Diving Gear icon */
 export const SwimSuitIcon: React.FC<{ className?: string }> = ({
   className = 'h-5 w-5',
-}) => (
-  <span
-    className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-amber-300/70 bg-slate-950 ${className}`}
-  >
-    <img
-      src="./assets/aistudio/Gemini_Generated_Image_o4clnqo4clnqo4cl_c0838042.jpeg"
-      alt="Pakaian Renang"
-      className="h-full w-full scale-[1.42] object-cover"
-      draggable={false}
-    />
-  </span>
-);
+}) => {
+  const [imgFailed, setImgFailed] = useState(false);
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-amber-300/70 bg-slate-950 ${className}`}
+    >
+      {imgFailed ? (
+        <svg viewBox="0 0 24 24" className="h-[80%] w-[80%]" fill="none" aria-hidden="true">
+          <path
+            d="M4 10c0-2 1.8-3.5 4-3.5h8c2.2 0 4 1.5 4 3.5v2.2c0 1.8-1.5 3.3-3.4 3.3h-2.1l-1.5-1.8c-.6-.7-1.4-.7-2 0L9.5 15.5H7.4C5.5 15.5 4 14 4 12.2V10z"
+            fill="#22d3ee"
+            stroke="#e0f2fe"
+            strokeWidth="1.5"
+          />
+          <circle cx="8.5" cy="11" r="1.4" fill="#083344" />
+          <circle cx="15.5" cy="11" r="1.4" fill="#083344" />
+        </svg>
+      ) : (
+        <img
+          src="./assets/aistudio/Gemini_Generated_Image_o4clnqo4clnqo4cl_c0838042.jpeg"
+          alt="Pakaian Renang"
+          onError={() => setImgFailed(true)}
+          className="h-full w-full scale-[1.42] object-cover"
+          draggable={false}
+        />
+      )}
+    </span>
+  );
+};
+
+const SPOT_FALLBACK_COLORS: Partial<Record<RadarBlipKind, string>> = {
+  spot_desa: '#34d399',
+  spot_pasar: '#fbbf24',
+  spot_satwa: '#a3e635',
+  spot_gerbang: '#c084fc',
+  spot_menara: '#60a5fa',
+  spot_gua: '#f87171',
+};
 
 /** Reusable custom icon per spot kind */
 export const SpotLegendIcon: React.FC<{ kind: RadarBlipKind; className?: string }> = ({
   kind,
   className = 'h-4 w-4',
 }) => {
+  const [imgFailed, setImgFailed] = useState(false);
   const zoneSrc = ZONE_SPOT_IMAGE_SRC[kind];
   if (zoneSrc) {
+    const dotColor = SPOT_FALLBACK_COLORS[kind] || '#38bdf8';
     return (
       <span
         className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-950/90 shadow-sm ${className}`}
       >
-        <img
-          src={zoneSrc}
-          alt={kind}
-          className="h-full w-full scale-[1.09] object-contain"
-          draggable={false}
-        />
+        {imgFailed ? (
+          <svg viewBox="0 0 24 24" className="h-[82%] w-[82%]" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" fill={dotColor} fillOpacity="0.22" stroke={dotColor} strokeWidth="2" />
+            <circle cx="12" cy="12" r="4" fill={dotColor} />
+          </svg>
+        ) : (
+          <img
+            src={zoneSrc}
+            alt={kind}
+            onError={() => setImgFailed(true)}
+            className="h-full w-full scale-[1.09] object-contain"
+            draggable={false}
+          />
+        )}
       </span>
     );
   }

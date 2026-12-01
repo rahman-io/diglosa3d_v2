@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronRight, Compass, Flame, Heart, X } from 'lucide-react';
 import { DifficultyMode } from '../types/game';
+import promoBossSquadImg from '../assets/images/promo_voxel_boss_squad_1796082541503.jpg';
+import promoSchoolImg from '../assets/images/promo_voxel_school_1796082541216.jpg';
+import promoSkyOceanImg from '../assets/images/promo_voxel_sky_ocean_1796082541575.jpg';
 
 interface DifficultyModeModalProps {
   open: boolean;
@@ -15,6 +18,7 @@ interface DifficultyCardSpec {
   subtitle: string;
   badge: string;
   image: string;
+  fallbackImage: string;
   accentHex: string;
   borderSelected: string;
   glowClass: string;
@@ -32,6 +36,7 @@ const DIFFICULTY_CARDS: DifficultyCardSpec[] = [
     subtitle: 'Belajar & Eksplorasi',
     badge: 'RAMAH PEMULA',
     image: './assets/aistudio/Easy_e28c90a2.jpeg',
+    fallbackImage: promoSchoolImg,
     accentHex: '#4ade80',
     borderSelected: 'border-emerald-300 ring-2 ring-emerald-400/80',
     glowClass: 'shadow-[0_0_32px_rgba(74,222,128,0.35)]',
@@ -51,6 +56,7 @@ const DIFFICULTY_CARDS: DifficultyCardSpec[] = [
     subtitle: 'Seimbang & Seru',
     badge: 'STANDAR',
     image: './assets/aistudio/Medium_868df2a3.jpeg',
+    fallbackImage: promoSkyOceanImg,
     accentHex: '#38bdf8',
     borderSelected: 'border-sky-300 ring-2 ring-cyan-400/85',
     glowClass: 'shadow-[0_0_34px_rgba(56,189,248,0.4)]',
@@ -70,6 +76,7 @@ const DIFFICULTY_CARDS: DifficultyCardSpec[] = [
     subtitle: 'Tantangan & Skor Tinggi',
     badge: 'TANTANGAN',
     image: './assets/aistudio/Hard_9eb17eeb.jpeg',
+    fallbackImage: promoBossSquadImg,
     accentHex: '#f97316',
     borderSelected: 'border-amber-300 ring-2 ring-orange-400/85',
     glowClass: 'shadow-[0_0_36px_rgba(249,115,22,0.42)]',
@@ -181,6 +188,12 @@ export const DifficultyModeModal: React.FC<DifficultyModeModalProps> = ({
                 <img
                   src={card.image}
                   alt={card.title}
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (img.dataset.fbApplied) return;
+                    img.dataset.fbApplied = '1';
+                    img.src = card.fallbackImage;
+                  }}
                   className={`absolute inset-0 h-full w-full object-cover object-top transition-transform duration-300 ${
                     isSelected ? 'scale-105' : 'group-hover:scale-105'
                   }`}

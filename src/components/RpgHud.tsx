@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Car,
+  DoorOpen,
+  Gauge,
   Heart,
   HelpCircle,
   Info,
@@ -7,12 +10,15 @@ import {
   Lock,
   Mic,
   MicOff,
+  OctagonAlert,
   ParkingCircle,
   RotateCw,
   Search,
   Sparkles,
   Star,
   User as UserIcon,
+  Volume2,
+  Waves,
   X,
   Zap,
 } from 'lucide-react';
@@ -763,7 +769,14 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
     { label: 'Petunjuk', iconSrc: './assets/ui/menu_guide.png', onClick: onOpenGuide },
     {
       label: 'Tutorial',
-      iconSrc: './assets/aistudio/image_d988e3c5.png',
+      customIcon: (
+        <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full sm:h-9 sm:w-9">
+          <ResilientMedallionImg
+            src="./assets/aistudio/image_d988e3c5.png"
+            fallback={<Info className="h-5 w-5 text-cyan-300" />}
+          />
+        </span>
+      ),
       onClick: () => {
         setMenuOpen(false);
         setHotbarOpen(false);
@@ -3150,11 +3163,10 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
                 className="relative flex h-[54px] w-[54px] items-center justify-center rounded-full shadow-[0_5px_16px_rgba(14,165,233,0.62)] ring-2 ring-sky-300/80 transition-transform hover:scale-105 active:scale-90 sm:h-[62px] sm:w-[62px]"
               >
               <span className="pointer-events-none h-full w-full overflow-hidden rounded-full bg-slate-950">
-                <img
+                <ResilientMedallionImg
                   src="./assets/aistudio/btn_car_enter_7623e10e.jpeg"
-                  alt="Masuk Mobil"
-                  className="pointer-events-none h-full w-full scale-[1.24] select-none object-cover"
-                  draggable={false}
+                  className="scale-[1.24] object-cover"
+                  fallback={<Car className="h-6 w-6 text-sky-300" />}
                 />
               </span>
               <span className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-sky-300/75 bg-slate-950/92 px-1.5 text-[8px] font-black leading-tight text-sky-100 shadow sm:text-[9px]">
@@ -3296,15 +3308,20 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
                   }`}
                 >
                   <span className="pointer-events-none h-full w-full overflow-hidden rounded-full bg-slate-950">
-                    <img
+                    <ResilientMedallionImg
                       src={
                         isUnderwaterHud
                           ? './assets/aistudio/Gemini_Generated_Image_aoej87aoej87aoej_de96d052.jpeg'
                           : './assets/aistudio/Gemini_Generated_Image_p9qrl3p9qrl3p9qr_c81c9878.jpeg'
                       }
-                      alt={isUnderwaterHud ? 'Naik ke Permukaan' : 'Menyelam ke Laut'}
-                      className="pointer-events-none h-full w-full scale-[1.09] select-none object-cover"
-                      draggable={false}
+                      className="scale-[1.09] object-cover"
+                      fallback={
+                        <Waves
+                          className={`h-6 w-6 ${
+                            isUnderwaterHud ? 'text-emerald-300' : 'text-cyan-300'
+                          }`}
+                        />
+                      }
                     />
                   </span>
                   {!isUnderwaterHud && !hud.swimSuitPicked && (
@@ -3533,15 +3550,20 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
               {carMode === 'entering' || carMode === 'exiting' ? (
                 <div className="flex items-center gap-2.5 rounded-2xl border border-sky-300/65 bg-slate-950/92 px-3.5 py-2 text-xs font-black text-sky-100 shadow-2xl">
                   <span className="h-7 w-7 shrink-0 overflow-hidden rounded-full border border-sky-300/70 bg-slate-900">
-                    <img
+                    <ResilientMedallionImg
                       src={
                         carMode === 'entering'
                           ? './assets/aistudio/btn_car_enter_7623e10e.jpeg'
                           : './assets/aistudio/btn_car_exit_18ede182.jpeg'
                       }
-                      alt=""
-                      className="h-full w-full scale-[1.2] object-cover"
-                      draggable={false}
+                      className="scale-[1.2] object-cover"
+                      fallback={
+                        carMode === 'entering' ? (
+                          <Car className="h-4 w-4 text-sky-300" />
+                        ) : (
+                          <DoorOpen className="h-4 w-4 text-amber-300" />
+                        )
+                      }
                     />
                   </span>
                   <span>
@@ -3619,11 +3641,10 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
                 className="pointer-events-auto absolute bottom-[8px] right-[156px] flex h-[48px] w-[48px] touch-none select-none items-center justify-center rounded-full shadow-[0_5px_14px_rgba(245,158,11,0.52)] ring-2 ring-amber-300/80 transition-transform hover:scale-105 active:scale-90 sm:bottom-[10px] sm:right-[184px] sm:h-[56px] sm:w-[56px]"
               >
                 <span className="pointer-events-none h-full w-full overflow-hidden rounded-full bg-slate-950">
-                  <img
+                  <ResilientMedallionImg
                     src="./assets/aistudio/btn_car_horn_e2392958.jpeg"
-                    alt="Klakson"
-                    className="pointer-events-none h-full w-full scale-[1.18] select-none object-cover"
-                    draggable={false}
+                    className="scale-[1.18] object-cover"
+                    fallback={<Volume2 className="h-5 w-5 text-amber-300" />}
                   />
                 </span>
                 <span className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-amber-300/70 bg-slate-950/92 px-1.5 text-[8px] font-black leading-tight text-amber-100 shadow sm:text-[9px]">
@@ -3644,11 +3665,10 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
                 }`}
               >
                 <span className="pointer-events-none h-full w-full overflow-hidden rounded-full bg-slate-950">
-                  <img
+                  <ResilientMedallionImg
                     src="./assets/aistudio/btn_car_lights_8d7f17c4.jpeg"
-                    alt="Lampu"
-                    className="pointer-events-none h-full w-full scale-[1.16] select-none object-cover"
-                    draggable={false}
+                    className="scale-[1.16] object-cover"
+                    fallback={<Lightbulb className="h-5 w-5 text-amber-300" />}
                   />
                 </span>
                 <span className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-amber-300/70 bg-slate-950/92 px-1.5 text-[8px] font-black leading-tight text-amber-100 shadow sm:text-[9px]">
@@ -3671,11 +3691,10 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
                 }`}
               >
                 <span className="pointer-events-none h-full w-full overflow-hidden rounded-full bg-slate-950">
-                  <img
+                  <ResilientMedallionImg
                     src="./assets/aistudio/btn_car_turbo_7ad55721.jpeg"
-                    alt="Turbo"
-                    className="pointer-events-none h-full w-full scale-[1.14] select-none object-cover"
-                    draggable={false}
+                    className="scale-[1.14] object-cover"
+                    fallback={<Zap className="h-6 w-6 text-cyan-300" />}
                   />
                 </span>
                 <span className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-cyan-300/75 bg-slate-950/92 px-1.5 text-[8px] font-black leading-tight text-cyan-100 shadow sm:text-[9px]">
@@ -3694,11 +3713,10 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
                   className="pointer-events-auto absolute bottom-[90px] right-[4px] flex h-[52px] w-[52px] touch-none select-none items-center justify-center rounded-full shadow-[0_5px_15px_rgba(249,115,22,0.58)] ring-2 ring-amber-300/85 transition-transform hover:scale-105 active:scale-90 disabled:opacity-45 sm:bottom-[106px] sm:right-[6px] sm:h-[60px] sm:w-[60px]"
                 >
                   <span className="pointer-events-none h-full w-full overflow-hidden rounded-full bg-slate-950">
-                    <img
+                    <ResilientMedallionImg
                       src="./assets/aistudio/btn_car_exit_18ede182.jpeg"
-                      alt="Keluar Mobil"
-                      className="pointer-events-none h-full w-full scale-[1.16] select-none object-cover"
-                      draggable={false}
+                      className="scale-[1.16] object-cover"
+                      fallback={<DoorOpen className="h-6 w-6 text-amber-300" />}
                     />
                   </span>
                   <span className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-amber-300/75 bg-slate-950/92 px-1.5 text-[8px] font-black leading-tight text-amber-100 shadow sm:text-[9px]">
@@ -3718,11 +3736,10 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
                 className="pointer-events-auto absolute bottom-[4px] right-[86px] flex h-[60px] w-[60px] touch-none select-none items-center justify-center rounded-full shadow-[0_5px_16px_rgba(244,63,94,0.58)] ring-2 ring-rose-400/85 transition-transform hover:scale-105 active:scale-90 disabled:opacity-45 sm:bottom-[6px] sm:right-[102px] sm:h-[70px] sm:w-[70px]"
               >
                 <span className="pointer-events-none h-full w-full overflow-hidden rounded-full bg-slate-950">
-                  <img
+                  <ResilientMedallionImg
                     src="./assets/aistudio/btn_car_brake_ea27cd8a.jpeg"
-                    alt="Rem dan Mundur"
-                    className="pointer-events-none h-full w-full scale-[1.1] select-none object-cover"
-                    draggable={false}
+                    className="scale-[1.1] object-cover"
+                    fallback={<OctagonAlert className="h-6 w-6 text-rose-300" />}
                   />
                 </span>
                 <span className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-rose-300/75 bg-slate-950/92 px-1.5 text-[8px] font-black leading-tight text-rose-100 shadow sm:text-[9px]">
@@ -3741,11 +3758,10 @@ export const RpgHud: React.FC<RpgHudProps> = React.memo(({
                 className="pointer-events-auto absolute bottom-0 right-0 flex h-[76px] w-[76px] touch-none select-none items-center justify-center rounded-full shadow-[0_6px_18px_rgba(16,185,129,0.62)] ring-2 ring-emerald-300/90 transition-transform hover:scale-105 active:scale-90 disabled:opacity-45 sm:h-[90px] sm:w-[90px]"
               >
                 <span className="pointer-events-none h-full w-full overflow-hidden rounded-full bg-slate-950">
-                  <img
+                  <ResilientMedallionImg
                     src="./assets/aistudio/btn_car_gas_3821c6db.jpeg"
-                    alt="Gas Maju"
-                    className="pointer-events-none h-full w-full scale-[1.1] select-none object-cover"
-                    draggable={false}
+                    className="scale-[1.1] object-cover"
+                    fallback={<Gauge className="h-7 w-7 text-emerald-300" />}
                   />
                 </span>
                 <span className="pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-emerald-300/80 bg-slate-950/92 px-2 text-[9px] font-black leading-tight text-emerald-100 shadow sm:text-[10px]">
